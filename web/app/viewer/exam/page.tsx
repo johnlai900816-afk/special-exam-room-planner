@@ -1,8 +1,10 @@
 "use client";
-/* 檢視：段考考程與監考（exam/main：考程、試場、監考對照，只有老師姓名）。學生名單、服務、交卷名單檢視讀不到。 */
-import { useMemo } from "react";
-import { Card, SectionTitle } from "@/components/ui";
+/* 檢視：段考考程與監考（exam/{eid}：考程、試場、監考對照，只有老師姓名）。學生名單、服務、交卷名單檢視讀不到。
+   好幾份段考時可以選，預設是還沒考完的最先那一份。 */
+import { useMemo, useState } from "react";
+import { Card, SectionTitle, Select } from "@/components/ui";
 import { useViewer, ViewerShell } from "@/components/ViewerShell";
+import { currentExam, examList, examName } from "@/lib/nx/examData";
 import { examRows, proctorList } from "@/lib/nx/viewer";
 
 const th = "px-2 py-2 text-left text-[13px] font-normal text-mute whitespace-nowrap";
@@ -10,12 +12,26 @@ const td = "border-t border-line px-2 py-1.5 align-top";
 
 function Exam() {
   const { data } = useViewer();
-  const E = data.records.exam.main;
+  const list = useMemo(() => examList(data.records), [data.records]);
+  const [pick, setPick] = useState("");
+  const eid = list.some((x) => x.eid === pick) ? pick : currentExam(list);
+  const E = data.records.exam[eid];
   const rows = useMemo(() => examRows(E), [E]);
   const people = useMemo(() => proctorList(rows), [rows]);
   return (
     <div>
-      <h1 className="mb-6 text-[1.75rem] font-bold tracking-[-0.02em]">{E?.title || "段考"}</h1>
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-[1.75rem] font-bold tracking-[-0.02em]">{E?.title || "段考"}</h1>
+        {list.length > 1 && (
+          <Select aria-label="選段考" className="min-h-9 py-0 text-sm" value={eid} onChange={(e) => setPick(e.target.value)}>
+            {list.map((x) => (
+              <option key={x.eid} value={x.eid}>
+                {examName(x)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
       {!rows.length ? (
         <p className="text-mute">還沒有段考資料</p>
       ) : (

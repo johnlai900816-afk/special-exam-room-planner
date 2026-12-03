@@ -1,13 +1,16 @@
 "use client";
 /* ② 考程與教室（舊版 renderSet、renderProc、renderDays）：01 考試日期 02 監考老師 03 考試節次（每一節的「更多」：口頭上限、口頭獨立、分年級、
-   不計誦讀、補考節、自習教室開放考試；全部開／全部關）04 教室（電腦、備用、自習等候；有獨立考場學生的試場上限）。 */
+   不計誦讀、補考節、自習教室開放考試；全部開／全部關）04 教室（電腦、備用、自習等候；有獨立考場學生的試場上限）
+   05 年級與服務（新版才有：只考某幾個年級、服務從 IEP 帶入或自己填、這次不用的服務）。 */
 import { ChevronDown, ClipboardPaste, Mic, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useAdmin } from "@/components/AdminShell";
 import { Dialog } from "@/components/sched/common";
 import { toast } from "@/components/Toast";
 import { Button, Empty, SectionTitle, Textarea, cx } from "@/components/ui";
-import { GN, normDate, sesLabel, sortDates, type ExamD, type ExSession } from "@/lib/nx/examCore";
-import { autoProctor, dateOf, DOW, f1, isT, noteToOff, pasteProc, pinfo, procQuota, procSlots, usedNow } from "@/lib/nx/examOut";
+import { fromState, GN, normDate, sesLabel, sortDates, SV, svOff, type ExamD, type ExSession } from "@/lib/nx/examCore";
+import { rosterPull } from "@/lib/nx/examData";
+import { autoProctor, build, dateOf, DOW, f1, isT, noteToOff, pasteProc, pinfo, procQuota, procSlots, runSolve, usedNow } from "@/lib/nx/examOut";
 import { useExam } from "./useExam";
 
 const numOrBlank = (v: string) => (String(v).trim() === "" ? "" : +v);
@@ -28,7 +31,98 @@ export function SetStep() {
       <Proctors />
       <Sessions />
       <Rooms />
+      <Scope />
     </div>
+  );
+}
+
+export const SVN: Record<string, string> = { ext: "延長", read: "誦讀", oral: "口頭", pc: "電腦", small: "獨立" };
+/** 學生或服務變了以後：拿掉不再需要的排法，新多出來的科次補排（已經排好的不動） */
+function refit(x: ExamD) {
+  const X2 = build(x);
+  if (X2.M.parts.some((_: unknown, p: number) => X2.ST.room[p] < 0)) runSolve(X2, "fill");
+  else x.assign = fromState(X2.M, X2.ST);
+}
+function Scope() {
+  const { E, edit, canEdit } = useExam();
+  const { D: roster } = useAdmin();
+  const gs = Array.isArray(E.settings.grades) ? E.settings.grades : [];
+  const off = svOff(E);
+  const chip = (on: boolean) => cx("inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-[15px]", on ? "border-acc bg-acc-l" : "border-line2 bg-card");
+  return (
+    <Sec no={5} title="年級與服務">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="考試的年級">
+          <span className="w-24 text-sm text-mute">考試的年級</span>
+          {[7, 8, 9].map((g) => {
+            const on = !gs.length || gs.includes(g);
+            return (
+              <label key={g} className={chip(on)}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    edit((x) => {
+                      const cur = !gs.length ? [7, 8, 9] : gs;
+                      const nx = (e.target.checked ? [...cur, g] : cur.filter((y) => y !== g)).filter((y, i, a) => a.indexOf(y) === i).sort();
+                      if (!nx.length) return "至少要有一個年級";
+                      if (nx.length === 3) delete x.settings.grades;
+                      else x.settings.grades = nx;
+                      rosterPull(x, roster);
+                      refit(x);
+                    })
+                  }
+                />
+                {GN[g]}年級
+              </label>
+            );
+          })}
+          <span className="text-sm text-mute">{gs.length ? "名冊只帶入這幾個年級的學生" : "全部年級"}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-24 text-sm text-mute">服務</span>
+          <label className={chip(E.settings.svcSrc !== "none")}>
+            <input
+              type="checkbox"
+              checked={E.settings.svcSrc !== "none"}
+              disabled={!canEdit}
+              onChange={(e) =>
+                edit((x) => {
+                  if (e.target.checked) delete x.settings.svcSrc;
+                  else x.settings.svcSrc = "none";
+                  rosterPull(x, roster);
+                  refit(x);
+                })
+              }
+            />
+            從個案的 IEP 帶入
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="這次不用的服務">
+          <span className="w-24 text-sm text-mute">這次不用</span>
+          {SV.map((v) => (
+            <label key={v.id} className={chip(off.includes(v.id))}>
+              <input
+                type="checkbox"
+                checked={off.includes(v.id)}
+                disabled={!canEdit}
+                onChange={(e) =>
+                  edit((x) => {
+                    const nx = e.target.checked ? [...off, v.id] : off.filter((y) => y !== v.id);
+                    if (nx.length) x.settings.svcOff = nx;
+                    else delete x.settings.svcOff;
+                    refit(x);
+                  }, { undo: true, msg: e.target.checked ? "這次段考不排「" + SVN[v.id] + "」" : "這次段考會排「" + SVN[v.id] + "」" })
+                }
+              />
+              {SVN[v.id]}
+            </label>
+          ))}
+          <span className="text-sm text-mute">{off.length ? "學生的服務不會改；排列、輸出、通知單都當作沒有" : "全部都排"}</span>
+        </div>
+      </div>
+    </Sec>
   );
 }
 

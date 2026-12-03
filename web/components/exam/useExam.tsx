@@ -6,6 +6,7 @@
    畫面顯示「還沒存的修改」（local），沒有的話就是資料庫的內容（loaded）。每一次修改：在副本上改 → 畫面立刻更新 →
    0.8 秒後一批寫回（examOps：考程、名單、通知單、試場、學生考場，每份帶 rev）→ 存好就回到顯示資料庫的內容。
    和舊版一樣：第一次打開（沒存過）先自動排列；名冊改了（學生、IEP 服務、資源班老師）一打開就帶進來並存檔。
+   一個學期可以有好幾份段考（exam/{eid}）：eid 由頁面決定，每一份各自存、各自復原。
    過渡期（native 沒有 'exam'）只能看。 */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAdmin } from "@/components/AdminShell";
@@ -13,7 +14,7 @@ import { failText, toast } from "@/components/Toast";
 import { firebase } from "@/lib/firebase";
 import { applyOps } from "@/lib/nx/apply";
 import type { ExamD } from "@/lib/nx/examCore";
-import { EID, examOps, loadExam } from "@/lib/nx/examData";
+import { examOps, loadExam } from "@/lib/nx/examData";
 import { build, runSolve, type Ctx } from "@/lib/nx/examOut";
 import { refreshViews, regOf } from "@/lib/nx/examView";
 import type { NoticeData } from "@/lib/nx/notice";
@@ -21,6 +22,10 @@ import type { NoticeData } from "@/lib/nx/notice";
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 export interface ExamCtx {
+  /** 這一份段考的代號（exam/{eid}） */
+  eid: string;
+  /** 這一份段考的頁面網址（step、o 等查詢參數） */
+  href(q?: string): string;
   E: ExamD;
   N: NoticeData | null;
   X: Ctx;
@@ -53,11 +58,13 @@ function undoList(key: string): string[] {
   return UNDO.list;
 }
 
-export function ExamProvider({ children }: { children: ReactNode }) {
+export const examHref = (eid: string, q?: string) => "/admin/exam/?eid=" + encodeURIComponent(eid) + (q ? "&" + q : "");
+
+export function ExamProvider({ eid, children }: { eid: string; children: ReactNode }) {
   const A = useAdmin();
   const { repo, R, D: roster, revs } = A;
   const canEdit = !A.ro("exam");
-  const loaded = useMemo(() => loadExam(R, roster), [R, roster]);
+  const loaded = useMemo(() => loadExam(R, roster, eid), [R, roster, eid]);
   /** 還沒存的修改（null＝沒有，顯示資料庫的） */
   const [local, setLocal] = useState<{ E: ExamD; N: NoticeData | null } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,13 +76,13 @@ export function ExamProvider({ children }: { children: ReactNode }) {
     cur.current = { E, N, R, revs, local };
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const key = repo.kind + ":" + repo.scope.sid + "/" + repo.scope.termId;
+  const key = repo.kind + ":" + repo.scope.sid + "/" + repo.scope.termId + "/" + eid;
 
   const save = useCallback(async () => {
     timer.current = null;
     const { local: l, R: r, revs: rv } = cur.current;
     if (!l) return;
-    const ops = examOps(r, l.E, l.N);
+    const ops = examOps(r, l.E, l.N, eid);
     if (!ops.set.length && !ops.del.length) {
       setLocal(null);
       return;
@@ -85,8 +92,8 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       await applyOps(repo, ops, rv);
       // 查考場連結跟著更新（舊版每次存檔都會 linkPush）
       const fb = repo.kind === "firestore" ? firebase() : null;
-      const reg = regOf(r.examPrivate[EID + "/view"]);
-      if (fb && reg.link) refreshViews(fb.db, repo.scope, build(clone(l.E)), reg).catch(() => toast("查考場連結沒有更新到"));
+      const reg = regOf(r.examPrivate[eid + "/view"]);
+      if (fb && reg.link) refreshViews(fb.db, repo.scope, build(clone(l.E)), reg, eid).catch(() => toast("查考場連結沒有更新到"));
     } catch (e) {
       toast(failText(e));
     } finally {
@@ -94,7 +101,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       setLocal((now) => (now === l ? null : now));
       setSaving(false);
     }
-  }, [repo]);
+  }, [repo, eid]);
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(save, 800);
@@ -203,6 +210,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
   }, [canEdit, key, loaded, put, schedule]);
 
   const X = useMemo(() => build(clone(E)), [E]);
-  const v: ExamCtx = { E, N, X, canEdit, saved: loaded.saved, saving, busy, edit, setN, undo, solve };
+  const href = useCallback((q?: string) => examHref(eid, q), [eid]);
+  const v: ExamCtx = { eid, href, E, N, X, canEdit, saved: loaded.saved, saving, busy, edit, setN, undo, solve };
   return <C.Provider value={v}>{children}</C.Provider>;
 }

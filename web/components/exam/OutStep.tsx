@@ -28,8 +28,9 @@ const SUF: Record<string, string> = { svc: "", itin: "_學生動線", proc: "_�
 export function OutStep() {
   const q = useQuery();
   const router = useRouter();
+  const { href } = useExam();
   const mode = OUTS.some((o) => o[0] === q.get("o")) ? q.get("o")! : "svc";
-  const go = (m: string) => router.replace("/admin/exam/?step=out" + (m === "svc" ? "" : "&o=" + m), { scroll: false });
+  const go = (m: string) => router.replace(href("step=out" + (m === "svc" ? "" : "&o=" + m)), { scroll: false });
   return (
     <div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
@@ -54,7 +55,7 @@ export function OutStep() {
 }
 
 function Papers({ mode }: { mode: string }) {
-  const { X, E, edit, canEdit } = useExam();
+  const { X, E, edit, canEdit, href } = useExam();
   const { D: roster } = useAdmin();
   const ref = useRef<PaperHandle>(null);
   const G = useMemo(() => ttSnap(roster) || E.ttCopy || null, [roster, E.ttCopy]);
@@ -116,7 +117,7 @@ function Papers({ mode }: { mode: string }) {
           {ab > 0 && (
             <div className="mt-1.5">
               未到 {ab} 人次{" "}
-              <Link href="/admin/exam/?step=out&o=mk" className="text-blue">
+              <Link href={href("step=out&o=mk")} className="text-blue">
                 看補考名單
               </Link>
             </div>
@@ -132,7 +133,7 @@ function Papers({ mode }: { mode: string }) {
         (empty ? (
           <div className="flex flex-wrap items-center gap-3 text-[13px] text-mute">
             還沒有勾「未到」的學生
-            <Link href="/admin/exam/?step=out&o=hand" className="inline-flex min-h-9 items-center rounded-full border border-line2 bg-card px-3.5 text-ink hover:bg-hover">
+            <Link href={href("step=out&o=hand")} className="inline-flex min-h-9 items-center rounded-full border border-line2 bg-card px-3.5 text-ink hover:bg-hover">
               到交卷名單勾選
             </Link>
           </div>

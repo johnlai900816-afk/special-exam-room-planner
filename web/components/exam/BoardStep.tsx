@@ -14,7 +14,7 @@ import { useExam } from "./useExam";
 type Msg = { t: number; r: number; lvl: string; m: string };
 
 export function BoardStep() {
-  const { X, E, canEdit, edit, solve, undo } = useExam();
+  const { X, E, canEdit, edit, solve, undo, href } = useExam();
   const [hl, setHl] = useState<number | null>(null);
   const [over, setOver] = useState("");
   const view = useMemo(() => {
@@ -373,7 +373,7 @@ export function BoardStep() {
       ) : (
         <Empty
           action={
-            <Link href="/admin/exam/?step=set" className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 hover:bg-hover">
+            <Link href={href("step=set")} className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 hover:bg-hover">
               設定考程
             </Link>
           }
@@ -387,7 +387,7 @@ export function BoardStep() {
 }
 
 function Tally({ T, X }: { T: ReturnType<typeof tally>; X: Ctx }) {
-  const { edit, canEdit } = useExam();
+  const { edit, canEdit, href } = useExam();
   const { D } = X;
   const names = D.proctors;
   const Q = T.Q;
@@ -402,7 +402,7 @@ function Tally({ T, X }: { T: ReturnType<typeof tally>; X: Ctx }) {
       {!names.length ? (
         <Empty
           action={
-            <Link href="/admin/exam/?step=set" className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 hover:bg-hover">
+            <Link href={href("step=set")} className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 hover:bg-hover">
               填監考老師
             </Link>
           }

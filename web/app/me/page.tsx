@@ -22,9 +22,14 @@ function Today() {
   const pis = [...new Set(ses.map((s) => s.pi))];
   const att = data!.records.attendance;
   const inv = data!.records.iepInvite;
+  const ep = data!.records.examPlace;
+  const ex = data!.records.exam;
   const list = useMemo(
-    () => (D && board ? todos({ D, board, tid, today: td, hm: school ? hm : "00:00", attendance: att, invites: inv }) : []),
-    [D, board, tid, td, hm, school, att, inv],
+    () =>
+      D && board
+        ? todos({ D, board, tid, today: td, hm: school ? hm : "00:00", attendance: att, invites: inv, examPlace: ep, examTitle: Object.fromEntries(Object.entries(ex).map(([k, e]) => [k, e.title || ""])) })
+        : [],
+    [D, board, tid, td, hm, school, att, inv, ep, ex],
   );
   const up = useMemo(() => (D ? upcoming({ D, tid, today: td, invites: inv }) : []), [D, tid, td, inv]);
 

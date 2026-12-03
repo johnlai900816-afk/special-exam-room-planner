@@ -9,7 +9,7 @@ import { Dialog } from "@/components/sched/common";
 import { failText, toast } from "@/components/Toast";
 import { Button, Empty, Input, Note, Select } from "@/components/ui";
 import { firebase } from "@/lib/firebase";
-import { EID } from "@/lib/nx/examData";
+
 import { findRowsAll, viewClasses, viewExpTxt } from "@/lib/nx/examOut";
 import { pushViews, regOf, rndKey, viewUrl, withClassKeys } from "@/lib/nx/examView";
 import { revKey } from "@/lib/repo";
@@ -17,7 +17,7 @@ import { FindView } from "./FindView";
 import { useExam } from "./useExam";
 
 export function FindStep() {
-  const { X, E } = useExam();
+  const { X, E, href } = useExam();
   const [link, setLink] = useState(false);
   const all = useMemo(() => findRowsAll(X), [X]);
   return (
@@ -35,7 +35,7 @@ export function FindStep() {
         empty={
           <Empty
             action={
-              <Link href="/admin/exam/" className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 hover:bg-hover">
+              <Link href={href("step=board")} className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 hover:bg-hover">
                 去排考場
               </Link>
             }
@@ -51,9 +51,9 @@ export function FindStep() {
 
 function LinkDialog({ onClose }: { onClose: () => void }) {
   const { R, revs, repo, x } = useAdmin();
-  const { X, E, canEdit } = useExam();
-  const reg = regOf(R.examPrivate[EID + "/view"]);
-  const rev = revs[revKey("examPrivate", EID + "/view")]?.rev || 0;
+  const { X, E, canEdit, eid } = useExam();
+  const reg = regOf(R.examPrivate[eid + "/view"]);
+  const rev = revs[revKey("examPrivate", eid + "/view")]?.rev || 0;
   const [cls, setCls] = useState(() => viewClasses(E)[0] || "");
   const [busy, setBusy] = useState(false);
   const fb = repo.kind === "firestore" ? firebase() : null;
@@ -64,7 +64,7 @@ function LinkDialog({ onClose }: { onClose: () => void }) {
     if (!fb) return;
     setBusy(true);
     try {
-      const r = await pushViews(fb.db, repo.scope, X, next, rev, old);
+      const r = await pushViews(fb.db, repo.scope, X, next, rev, old, eid);
       toast(msg);
       if (r.left) toast("有 " + r.left + " 份舊的查考場資料沒刪掉；舊連結已經打不開了");
     } catch (e) {

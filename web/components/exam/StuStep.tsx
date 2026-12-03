@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { Dialog } from "@/components/sched/common";
 import { toast } from "@/components/Toast";
 import { Button, Empty, Textarea, cx } from "@/components/ui";
-import { SV, svIsFromRoster, type ExStudent, type Scope } from "@/lib/nx/examCore";
+import { SV, svIsFromRoster, svOff, type ExStudent, type Scope } from "@/lib/nx/examCore";
 import { pasteStu } from "@/lib/nx/examOut";
 import { ImportDialog } from "./ImportDialog";
 import { useExam } from "./useExam";
@@ -21,6 +21,7 @@ export function StuStep() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const subjects = [...new Set(E.sessions.map((s) => s.subject))];
+  const off = svOff(E);
   const set = (i: number, fn: (s: ExStudent) => void | false, msg?: string) =>
     edit((e) => {
       const s = e.students[i];
@@ -74,7 +75,9 @@ export function StuStep() {
                 <th>座號</th>
                 <th>姓名</th>
                 {SV.map((v) => (
-                  <th key={v.id}>{SVN[v.id]}</th>
+                  <th key={v.id} className={cx(off.includes(v.id) && "text-mute line-through")} title={off.includes(v.id) ? "這次段考不用（第 2 步「年級與服務」）" : undefined}>
+                    {SVN[v.id]}
+                  </th>
                 ))}
                 <th>備註</th>
                 <th></th>
@@ -114,7 +117,7 @@ export function StuStep() {
                     const sc = s.sv[v.id];
                     const has = sc === "*" || (Array.isArray(sc) && sc.length);
                     return (
-                      <td key={v.id} className="relative text-center">
+                      <td key={v.id} className={cx("relative text-center", off.includes(v.id) && "opacity-45")}>
                         <button type="button" className={cx("sc", !!has && "has")} disabled={!canEdit} onClick={() => setScope(scope && scope.i === i && scope.k === v.id ? null : { i, k: v.id })}>
                           {scopeText(sc)}
                         </button>

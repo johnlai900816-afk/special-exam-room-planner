@@ -1,6 +1,7 @@
 "use client";
-/* 我的段考（老師）：我監考的試場與交卷名單（exam/main/placements，規則只給 proctorIds 裡的老師）、
-   我的學生在哪裡考（exam/main/seats，規則只給讀得到這位學生的老師）。舊版老師看得到整份段考資料；新版只看得到這兩種。 */
+/* 我的段考（老師）：我監考的試場與交卷名單（exam/{eid}/placements，規則只給 proctorIds 裡的老師）、
+   我的學生在哪裡考（exam/{eid}/seats，規則只給讀得到這位學生的老師）。舊版老師看得到整份段考資料；新版只看得到這兩種。
+   一個學期有好幾份段考時，一份一段（照考試日期排；已經考完的收起來）。 */
 import Link from "next/link";
 import { useMemo } from "react";
 import { TeacherShell } from "@/components/TeacherShell";
@@ -8,28 +9,72 @@ import { SectionTitle } from "@/components/ui";
 import { sameTeacher } from "@/lib/exam";
 import type { ExamPlaceDoc, ExamSeatDoc } from "@/lib/model";
 import { dateKey, hm } from "@/lib/nx/examCore";
+import { examList, examName } from "@/lib/nx/examData";
 import { useNx } from "@/lib/nx/session";
 
 const who = (c: string, s: string, n: string) => c + (s ? "-" + String(s).padStart(2, "0") : "") + " " + n;
+
+const ofExam = <T,>(o: Record<string, T> | undefined, eid: string): T[] =>
+  Object.entries(o || {})
+    .filter(([k]) => k.startsWith(eid + "/"))
+    .map(([, v]) => v);
 
 function MyExam() {
   const x = useNx();
   const R = x.data!.records;
   const tid = x.tid;
   const me = x.me?.name || "";
-  const places = useMemo(
-    () =>
-      Object.values(R.examPlace || {})
-        .filter((p: ExamPlaceDoc) => (p.proctorIds || []).includes(tid))
-        .sort((a, b) => dateKey(a.date) - dateKey(b.date) || hm(a.t) - hm(b.t) || a.roomName.localeCompare(b.roomName)),
-    [R.examPlace, tid],
-  );
-  const seats = useMemo(() => Object.values(R.examSeat || {}).sort((a: ExamSeatDoc, b: ExamSeatDoc) => a.cls.localeCompare(b.cls) || (+a.seat || 0) - (+b.seat || 0)), [R.examSeat]);
-  const title = Object.values(R.exam)[0]?.title || "";
+  const list = useMemo(() => examList(R), [R]);
+  const t0 = useMemo(() => {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+  }, []);
+  const blocks = list.map((e) => ({
+    e,
+    done: !!e.last && e.last.getTime() < t0 && list.some((y) => y !== e && (!y.last || y.last.getTime() >= t0)),
+    places: ofExam(R.examPlace, e.eid)
+      .filter((p: ExamPlaceDoc) => (p.proctorIds || []).includes(tid))
+      .sort((a, b) => dateKey(a.date) - dateKey(b.date) || hm(a.t) - hm(b.t) || a.roomName.localeCompare(b.roomName)),
+    seats: ofExam(R.examSeat, e.eid).sort((a: ExamSeatDoc, b: ExamSeatDoc) => a.cls.localeCompare(b.cls) || (+a.seat || 0) - (+b.seat || 0)),
+  }));
   return (
     <div className="max-w-[860px]">
       <h1 className="mb-1 text-[1.75rem] font-bold tracking-[-0.02em]">我的段考</h1>
-      {title && <p className="mb-6 text-[15px] text-mute">{title}</p>}
+      {!blocks.length && <p className="mb-6 text-sm text-mute">還沒有段考資料</p>}
+      {blocks.length === 1 ? (
+        <>
+          {blocks[0].e.title && <p className="mb-6 text-[15px] text-mute">{blocks[0].e.title}</p>}
+          <OneExam places={blocks[0].places} seats={blocks[0].seats} me={me} />
+        </>
+      ) : (
+        blocks.map((b) => (
+          <details key={b.e.eid} open={!b.done} className="mt-6 border-t border-line pt-4">
+            <summary className="flex min-h-10 cursor-pointer list-none flex-wrap items-baseline gap-x-3">
+              <h2 className="text-xl font-bold">{examName(b.e)}</h2>
+              <span className="text-sm text-mute">
+                {b.e.dates.length ? b.e.dates[0] + (b.e.dates.length > 1 ? "～" + b.e.dates[b.e.dates.length - 1] : "") : ""}
+                {b.done ? "・已考完" : ""}
+                {"・監考 " + b.places.length + " 場"}
+              </span>
+            </summary>
+            <div className="mt-4">
+              <OneExam places={b.places} seats={b.seats} me={me} />
+            </div>
+          </details>
+        ))
+      )}
+      <p className="mt-6 text-sm">
+        <Link href="/me/settings/" className="text-blue">
+          回我的設定
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+function OneExam({ places, seats, me }: { places: ExamPlaceDoc[]; seats: ExamSeatDoc[]; me: string }) {
+  return (
+    <>
       <SectionTitle no={1} extra={places.length + " 場"}>
         我的監考
       </SectionTitle>
@@ -75,7 +120,7 @@ function MyExam() {
           })}
         </div>
       ) : (
-        <p className="text-sm text-mute">{Object.keys(R.exam).length ? "沒有排到監考" : "還沒有段考資料"}</p>
+        <p className="text-sm text-mute">沒有排到監考</p>
       )}
       <SectionTitle no={2} extra={seats.length + " 位"} className="mt-8">
         我的學生在哪裡考
@@ -122,12 +167,7 @@ function MyExam() {
       ) : (
         <p className="text-sm text-mute">沒有學生在特殊試場考</p>
       )}
-      <p className="mt-6 text-sm">
-        <Link href="/me/settings/" className="text-blue">
-          回我的設定
-        </Link>
-      </p>
-    </div>
+    </>
   );
 }
 
