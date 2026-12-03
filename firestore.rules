@@ -301,6 +301,17 @@ service cloud.firestore {
       return incoming().keys().hasAll(['json']) && str(incoming().json, 900000)
         && incoming().keys().hasOnly(['json', 'kind', 'ord', 'label', 'at', 'keys'].concat(META()));
     }
+    // 規則的修改請求與老師的建議（§9h）：寫的人、時間、狀態；沒有學生資料
+    function ruleReqShape() {
+      return incoming().keys().hasAll(['kind', 'tab', 'text', 'byUid', 'byName', 'at', 'status'])
+        && incoming().keys().hasOnly(['kind', 'tab', 'eid', 'ruleNo', 'rule', 'text', 'changes', 'byUid', 'byName', 'tid',
+               'at', 'status', 'doneBy', 'doneAt'].concat(META()))
+        && incoming().kind in ['fix', 'sug'] && incoming().tab in ['sched', 'exam'] && incoming().status in ['open', 'done', 'no']
+        && str(incoming().text, 1000) && str(incoming().byName, 60) && str(incoming().byUid, 128) && incoming().at is number
+        && optStr('eid', 60) && optStr('rule', 300) && optStr('changes', 8000) && optStr('tid', 60) && optStr('doneBy', 60)
+        && (!('ruleNo' in incoming()) || (incoming().ruleNo is int && incoming().ruleNo >= 0 && incoming().ruleNo <= 999))
+        && (!('doneAt' in incoming()) || incoming().doneAt is number);
+    }
     function examShape() {
       return incoming().keys().hasOnly(['title', 'sessions', 'rooms', 'proctors', 'proctorOf', 'supportOf', 'packed'].concat(META()))
         && optStr('title', 200) && optList('sessions', 200) && optList('rooms', 200) && optList('proctors', 300)
@@ -465,6 +476,16 @@ service cloud.firestore {
             allow update: if isStaff(sid) && revUpdate() && seatShape();
             allow delete: if isStaff(sid);
           }
+        }
+
+        // 規則的修改請求與老師的建議：管理者／編輯讀全部、改狀態、刪；老師讀、寫自己的（新增時一定是 open，不能改）；檢視不能寫
+        match /ruleReq/{rid} {
+          allow get, list: if isStaff(sid) || (isTeacher(sid) && resource.data.byUid == request.auth.uid);
+          allow create: if revCreate() && ruleReqShape() && incoming().byUid == request.auth.uid && incoming().status == 'open'
+            && !('doneBy' in incoming()) && !('doneAt' in incoming())
+            && (isStaff(sid) || (isTeacher(sid) && incoming().get('tid', '') == myTid()));
+          allow update: if isStaff(sid) && revUpdate() && ruleReqShape() && changedOnly(['status', 'doneBy', 'doneAt']);
+          allow delete: if isStaff(sid);
         }
 
         // 版本、鎖課紀錄、其他只給管理者／編輯的資料
