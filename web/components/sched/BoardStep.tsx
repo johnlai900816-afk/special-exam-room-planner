@@ -68,6 +68,7 @@ export function BoardStep() {
   const [job, setJob] = useState<{ prog: Progress | null; phase: number; stop: () => void; mode: SolveMode } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [ai, setAi] = useState<"" | "sched" | "adj" | "explain">("");
+  const [openList, setOpenList] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
 
   const B = useMemo(() => {
@@ -537,15 +538,30 @@ export function BoardStep() {
                   </span>
                 ))}
                 {A && A.open.length > 0 && (
-                  <span className="mid" title="原班鎖不到主科的班級節次，詳細在「④ 輸出 › 鎖課表」">
-                    鎖不到課 {A.open.length}／{A.pulled}
-                  </span>
+                  <button type="button" className="mid" aria-expanded={openList} onClick={() => setOpenList((x) => !x)}>
+                    鎖不到課 {A.open.length}／{A.pulled} {openList ? "▴" : "▾"}
+                  </button>
                 )}
               </>
             ) : (
               <span className="ok">衝堂檢查通過</span>
             )}
           </div>
+          {/* 鎖不到課的是哪幾節：班級、節次、資源班組別、原因；點一下選到那一節的課 */}
+          {openList && A && A.open.length > 0 && (
+            <div className="probs no-print">
+              {[...A.open]
+                .sort((a: { cls: string; s: number }, b: { cls: string; s: number }) => String(a.cls).localeCompare(String(b.cls), undefined, { numeric: true }) || a.s - b.s)
+                .map((o: { cls: string; s: number; groups: string[]; why: string }) => {
+                  const l = M.L.findIndex((x, i) => ST.slot[i] === o.s && o.groups.includes(M.G[x.g].name));
+                  return (
+                    <div key={o.cls + "@" + o.s} className={cx("err", l >= 0 && "go")} onClick={() => pickL(l)}>
+                      {o.cls}｜{M.sn(o.s)}｜{o.groups.join("、")}：{o.why}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
 
           {selL >= 0 && selL < M.L.length && canEdit && (
             <div className="selbar no-print">

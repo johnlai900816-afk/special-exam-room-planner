@@ -54,7 +54,8 @@
 .sb .chk b{font-weight:700;margin-right:4px}
 .sb .chk span{border-radius:var(--r-pill);padding:2px 12px;background:var(--ok-l);color:var(--ok)}
 .sb .chk span.bad{background:var(--bad-l);color:var(--bad);font-weight:700}
-.sb .chk span.mid{background:var(--warn-l);color:var(--warn)}
+.sb .chk span.mid,.sb .chk button.mid{background:var(--warn-l);color:var(--warn)}
+.sb .chk button.mid{border:0;border-radius:var(--r-pill);padding:2px 12px;font:inherit;cursor:pointer;min-height:28px}
 .sb .selbar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--sel-bg);border:1px solid var(--sel-line);border-radius:var(--r-pill);padding:6px 8px 6px 18px;margin-bottom:12px;font-size:var(--fs-sm)}
 .sb table.board .chip,.sb .tray .chip{touch-action:none}
 .sb .chip.lift{opacity:.35}
