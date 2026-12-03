@@ -163,3 +163,71 @@ describe("查考場連結（publicViews）", () => {
     await assertSucceeds(openLink(editor(), "uEditor", [K2], [[K2, view()]], 2));
   });
 });
+
+describe("一個學期好幾份段考（§9g：exam/{eid}，規則和 main 一樣）", () => {
+  const E2 = T + "/exam/e2";
+  const pub = { title: "9年級第1次複習考", sessions: [], rooms: [], proctors: ["林老師"], proctorOf: {}, supportOf: {}, packed: {} };
+  it("管理者／編輯新增第二份（考程、private、試場、學生考場）；老師、檢視、別校不能；第一份不受影響", async () => {
+    await assertFails(setDoc(doc(r1(), E2), { ...pub, ...stamp("uR1", 1) }));
+    await assertFails(setDoc(doc(viewer(), E2), { ...pub, ...stamp("uView", 1) }));
+    await assertFails(setDoc(doc(other(), E2), { ...pub, ...stamp("uOther", 1) }));
+    await assertFails(setDoc(doc(admin(), E2), { ...pub, grades: [9], ...stamp("uAdmin", 1) }));
+    const a = admin();
+    const b = writeBatch(a);
+    b.set(doc(a, E2), { ...pub, ...stamp("uAdmin", 1) });
+    b.set(doc(a, E2 + "/private/data"), { json: '{"settings":{"grades":[9],"svcOff":["oral"]}}', ...stamp("uAdmin", 1) });
+    b.set(doc(a, E2 + "/placements/m1%7CA"), { ...place({ ses: "m1", per: "第1-2節", proctorIds: ["r2"] }), ...stamp("uAdmin", 1) });
+    b.set(doc(a, E2 + "/seats/s1"), { ...seat(), ...stamp("uAdmin", 1) });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(getDoc(doc(r1(), E2)));
+    await assertSucceeds(getDoc(doc(viewer(), E2)));
+    await assertSucceeds(getDocs(collection(viewer(), T + "/exam")));
+    await assertFails(getDoc(doc(r1(), E2 + "/private/data")));
+    await assertSucceeds(getDoc(doc(admin(), E + "/private/data")));
+  });
+  it("老師：兩份段考各讀得到自己的試場與學生考場，別人的讀不到；可以刪掉整份", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, E2), { ...pub, ...meta(1) });
+      await setDoc(doc(db, E2 + "/private/data"), { json: "{}", ...meta(1) });
+      await setDoc(doc(db, E2 + "/placements/m1%7CA"), { ...place({ ses: "m1", proctorIds: ["r2"] }), ...meta(1) });
+      await setDoc(doc(db, E2 + "/placements/m1%7CB"), { ...place({ ses: "m1", room: "B", proctorIds: ["r1"] }), ...meta(1) });
+      await setDoc(doc(db, E2 + "/seats/s1"), { ...seat({ teacherIds: ["r2"] }), ...meta(1) });
+    });
+    for (const [db, tid] of [
+      [r1(), "r1"],
+      [r2(), "r2"],
+    ] as const) {
+      await assertSucceeds(getDocs(query(collection(db, E + "/placements"), where("proctorIds", "array-contains", tid))));
+      await assertSucceeds(getDocs(query(collection(db, E2 + "/placements"), where("proctorIds", "array-contains", tid))));
+      await assertSucceeds(getDocs(query(collection(db, E2 + "/seats"), where("teacherIds", "array-contains", tid))));
+      await assertFails(getDocs(collection(db, E2 + "/placements")));
+    }
+    await assertSucceeds(getDoc(doc(r2(), E2 + "/placements/m1%7CA")));
+    await assertFails(getDoc(doc(r1(), E2 + "/placements/m1%7CA")));
+    await assertSucceeds(getDoc(doc(r2(), E2 + "/seats/s1")));
+    await assertFails(getDoc(doc(r1(), E2 + "/seats/s1")));
+    await assertFails(deleteDoc(doc(r1(), E2)));
+    for (const p of [E2 + "/placements/m1%7CA", E2 + "/placements/m1%7CB", E2 + "/seats/s1", E2 + "/private/data", E2]) await assertSucceeds(deleteDoc(doc(editor(), p)));
+    await assertSucceeds(getDoc(doc(r1(), E + "/placements/d1p1%7CA")));
+  });
+  it("查考場連結：鑰匙登記在第二份的 private/view，eid 寫第二份；第一份的登記不算", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), E2), { ...pub, ...meta(1) });
+    });
+    // 只登記在第一份，publicViews 寫 eid e2 → 拒絕
+    const a = admin();
+    const bad = writeBatch(a);
+    bad.set(doc(a, E + "/private/view"), { json: "{}", keys: [K1], ...stamp("uAdmin", 1) });
+    bad.set(doc(a, "publicViews/" + K1), view({ eid: "e2" }));
+    await assertFails(bad.commit());
+    const ok = writeBatch(a);
+    ok.set(doc(a, E2 + "/private/view"), { json: "{}", keys: [K1], ...stamp("uAdmin", 1) });
+    ok.set(doc(a, "publicViews/" + K1), view({ eid: "e2" }));
+    await assertSucceeds(ok.commit());
+    await assertSucceeds(getDoc(doc(anon(), "publicViews/" + K1)));
+    // 刪掉第二份的登記（刪段考）→ 連結讀不到
+    await assertSucceeds(deleteDoc(doc(a, E2 + "/private/view")));
+    await assertFails(getDoc(doc(anon(), "publicViews/" + K1)));
+  });
+});
