@@ -694,3 +694,45 @@ exam/{eid}/seats/*         學生考場
 **還沒做**
 - 跨兩節的考試在監考統計裡和一節的一樣算 1 場（延長 1.5）；要照節數算要改 `procQuota`（`exam.test.ts` 的比對要一起看）。
 - 刪除段考前沒有自動下載備份（「設定 › 資料與備份」的備份含全部 `exam`、`examPrivate`）。
+
+## 9h. 規則頁（排課規則、考場規則）
+
+每一條規則編號、白話列出來；可調整的文字**由目前的設定產生**（`lib/nx/rules.ts` 的 `schedRules`／`examRules` 讀 `schedGet`／`examGet`，和 core.js `compile`、點名、超鐘點讀設定的方式一樣），所以畫面上寫的永遠是系統真的在用的值。系統固定的照 core.js `why`／`evaluate`、`examCore.ts` 的 `evaluate` 寫。
+
+| 誰、在哪裡 | 能做什麼 |
+|---|---|
+| 管理者／編輯：設定 › 規則（`/admin/settings/rules/?tab=sched|exam`） | 看；可調整的直接改（勾選、數字、選單）或連到負責的頁面 →「預覽」：改前改後的文字、目前的正式課表（不看草稿）多了少了幾個衝突、彈性鎖課鎖不到的節次；考場：目前的排法多了少了幾個違規 →「套用」才寫入；異動紀錄一鍵「復原」；處理老師的建議與修改請求（載入預覽、已處理、不處理） |
+| 同上，接上 Gemini 時：「用文字改規則」 | 只送規則清單＋白名單（key、意思、型別範圍、現在的值）＋寫的話（`ai.js finalize`：學生、老師姓名換成代號）。回覆是結構化 JSON：`changes[{key,from,to,ruleNo}]`、`notPossible[{text,ruleNo}]`、`explain`；`checkAi` 一律再檢查（不認得的 key、超出範圍、型別不對、重複的不收；第幾條照 key 重算）。系統固定的列成「改不了」，可以「提出修改」。第一次送出照 `AiAsk` 給看全文（`AI_KIND.rules`） |
+| 老師：`/me/rules/`（我的設定右上角「規則」） | 看；「提出建議」（文字，接上 Gemini 時可以先「請 AI 整理」附上變更）；系統固定的「提出修改」；看自己提的狀態。不能套用（規則本來就不讓老師寫學期設定與 staff） |
+| 檢視：`/viewer/rules/`（設定右上角「規則」） | 只看；考場規則只看得到考程與教室（段考的 settings 在 `private/data`，只有管理者讀得到，畫面寫「管理者設定」） |
+| 管理者以老師身分預覽 | 只看，不能送出 |
+
+**可調整（白名單 `schedKeys`／`examKeys`）**
+- 排課（`term.settings`）：`lockMode`（same／flex）、`regClash`、`classClash`、`roomCheck`、`maxDay`、`tRun`、`sDay`（1～9）、每一科 `lockCap.科目`（0～15，0＝沒設上限；有設上限時沒列的科目不鎖）與 `lockDouble.科目`（是否）、`keepFix`、`grace`（0～60 分）、`otCap`（0～30，0＝不限）、`otCountExtra`。不列 `seed`、`kSplit` 等內部欄位。
+- 排課的結構（只列數量、連到負責的頁面）：全校／年級／班級／學生群組／學生個人（只有管理者看得到數量）不排課、老師不排課、固定時段、教室與作息、學期起訖與放假日。
+- 考場（那一份 `exam/{eid}` 的 `private/data`）：`smallMax`（1～99，99＝不限）、`pref`（0～100）、`svcOff.服務`；每一節 `oralCap@節`（1～99，99＝不限，存成空白）、`waitExam@節`、`extMin@節`（0～60）、`extMode@節`（before／after）、`split@節`、`oralSep@節`、`noRead@節`。考的年級、試場教室連到「考程與教室」。
+
+**資料**
+```
+term.settings                    排課規則（原本就有的欄位，沒有新增）
+exam/{eid}/private/data          考場規則（原本就有的欄位）
+staff/ruleLog                    異動紀錄 {json:'{"list":[…]}'}，最多 100 筆，和設定同一批寫入：
+                                   {id, at, by, byUid, tab, eid?, via:'手動'|'AI'|'建議'|'復原',
+                                    items:[{key,label,ruleNo,from,to,fromText,toText}], undone?, undoOf?, reqId?}
+ruleReq/{id}（新的子集合）        修改請求與建議 {kind:'fix'|'sug', tab, eid?, ruleNo?, rule?, text, changes?,
+                                   byUid, byName, tid?, at, status:'open'|'done'|'no', doneBy?, doneAt?}＋rev 三欄
+```
+- 套用：`planRuleChange`＝排課 `planOnD(applySched)`（只有 `term` 變）、考場 `examOps`（那一份段考；關掉服務時試場與學生考場跟著變）＋`staff/ruleLog`，同一批 `applyOps`（每份帶 rev）。復原＝`undoChanges` 反向再套用一次（之後又改過的會先問），原本那筆標 `undone`。
+- `ruleReq` 不經過 Repo、不進備份：Firestore 版 `ruleReq.firestoreReqStore`（老師查詢一定帶 `where('byUid','==',uid)`）；範例資料、預覽用記憶體版。
+
+**規則**（`firestore.rules.next`，根目錄 `firestore.rules` 一字不差；`adminEmail()` 照舊）：新增 `ruleReqShape()` 與 `match /ruleReq/{rid}`：管理者／編輯讀全部、只改 `status`、`doneBy`、`doneAt`、刪；老師讀自己寫的（`byUid`），新增時 `byUid` 是自己、`tid` 是自己、`status=='open'`、沒有 `doneBy`／`doneAt`；檢視、別校不能讀寫。其他規則沒動（`staff/ruleLog` 走原本的 staff 規則）。
+
+**測試**
+- `test/rulebook.test.ts`（13 項）：幾種設定組合產生的文字；每一個白名單的設定改了，都有一條規則的文字跟著變（排課兩種鎖課方式、考場每一節）；AI 回覆檢查（不認得、超出範圍、型別、重複、選項、`__proto__`）；送出的內容沒有學生姓名與 id、老師姓名（寫的話裡的名字換成代號）；影響（教室剩 1 間時關掉教室檢查，教室衝突消失；獨立上限改 1 人違規變多）；排課與考場的套用＋復原（記憶體版 Repo）；老師的變更寫不進去、建議只能存成請求、狀態只有管理者能改。
+- `test/rules-rulereq.test.ts`（6 項）：讀（老師只讀自己的、查詢要帶 byUid；檢視、別校、沒登入不行）、新增（冒名、先標已處理、別人的 tid、rev 不對被拒）、形狀、改狀態只限三個欄位、`staff/ruleLog` 只有管理者／編輯、學期設定大家讀只有管理者／編輯寫。
+- `test/e2e-rules.test.ts`（模擬器，學校 s8）：管理者改兩條→復原；老師讀得到學期設定、寫不進去、送出建議與修改請求、改不了狀態；管理者載入建議套用並標已處理，老師看到；檢視讀不到紀錄與請求、不能送出。
+
+**還沒做**
+- 老師、檢視看不到段考的設定值（要開放得把 `settings` 搬到公開的 `exam/{eid}.packed`，牽動 `nx-split` 的 `EXAM_PUB`）。
+- 修改請求沒有通知（管理者要打開規則頁才看到）；也沒有刪除按鈕（規則允許管理者刪）。
+- 過渡期（`mode:'legacy'`）的同步會把 `staff/ruleLog` 當成多出來的文件刪掉；板橋是 `native`，沒有影響。
