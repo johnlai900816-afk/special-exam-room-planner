@@ -527,7 +527,7 @@ npm run test:rules    # firebase emulators:exec 開 Firestore 模擬器（demo-r
 - **純邏輯**（逐行照搬，舊版沒有拆成獨立檔，所以是複製；改的時候兩邊一起改）：`lib/nx/examCore.ts`（exam.html 的 CORE 段：compile／evaluate／solve／toState／fromState、svcFromRoster、startNewExam、makeupList、addMakeupSessions）、`lib/nx/examOut.ts`（監考分配 autoProctor／procQuota、服務表 svcHtml、動線 itinHtml、監考表 procMatrix、交卷名單 handPapers、補考名單 mkPapers、查考場 findRowsAll／findHtml／findCopyText、檢視連結的內容 viewDocs、fitPrint、normalize、pasteProc／pasteStu）、`lib/nx/examImport.ts`（rowsToStudents、parseSvc、docx／pdf 讀檔）、`lib/nx/notice.ts`（notice.html 的 noticeHtml、syncPlanner→syncNotice、NOTICE_CSS）。
 - **紙張**：HTML 和舊版逐字相同；畫面上的說明、按鈕（舊版 `.noprint` 那一段）由 React 畫。紙放在 iframe 裡（`components/exam/Paper.tsx`），文件裡只有從 exam.html 逐行複製的樣式（`lib/nx/examPaperCss.ts`），所以畫面與列印都和舊版一樣、不受新版頁面樣式影響；列印前照舊版 fitPrint 縮放。交卷名單和舊版一樣在頁面加 `<style>@page{size:A4 portrait;margin:10mm}</style>`。
 - **通知單（學校公版，一個字都不能變）**：`noticeHtml` 和 notice.html 逐字相同；預覽與列印也在 iframe 裡，文件結構和舊版一樣（`#app #pv`＋`#print`），樣式 `NOTICE_CSS` 是 notice.html 的 `<style>` 逐行複製（紙張 `.page` 的全部規則、`@page{size:A4;margin:0}`、`@media print` 整段）。頁高 296.8mm、左上角方框 top 5.7mm、「請找學習中心導師：…」、沒有家長回條。印章圖照舊是相對路徑 `stamp.png`（`web/public/stamp.png`，從 repo 根目錄複製；iframe 用 `<base>` 指到網站根目錄）。
-- **資料**（只有一份段考 `exam/main`，和舊版 `exams/main` 一樣；「開始新段考」照舊清掉排法、監考分配、交卷勾選）：
+- **資料**（原本只有一份段考 `exam/main`，和舊版 `exams/main` 一樣；一個學期好幾份見 §9g，「開始新段考」改成「新增段考」）：
   - `exam/main`（考程、試場、監考對照，大家讀）＋`private/data`（其餘全部，只有管理者／編輯）＋`private/notice`：照 `functions/nx-split.js` 的 splitExam，過渡期的 nxSyncExamFromLegacy 也是寫這三份。
   - `exam/main/placements/{ses|room}`（`ExamPlaceDoc`）：一節一間試場，`proctorIds`＝主監考與支援老師（監考名單是姓名，用 `lib/exam.ts sameTeacher` 對名冊）；內容只有那一間的學生（班級座號、姓名、服務簡稱、延長時間）與自習等候的學生。
   - `exam/main/seats/{studentId}`（`ExamSeatDoc`）：一位學生每一科在哪裡考；`teacherIds`＝學生文件的 teacherIds（＋個管）；欄位和舊版班級查考場連結一樣少，沒有服務內容與備註。
@@ -640,3 +640,57 @@ npm run test:rules    # firebase emulators:exec 開 Firestore 模擬器（demo-r
 - **測試**：`test/suggest.test.ts`（14 項）：開課的時段不夠／超鐘點上限；編組年級不同與同時在兩組（建議只算出來、套用後變少、重複套用跳過、沒問題時不建議）；個管四種問題；不排課與教室變少的正式課表衝突；段考一鍵修正（只動違規那一節、固定標記不變、違規歸零）、監考衝突修正（手動的那一場保留）、AI 題目沒有學生與監考老師姓名、換回；IEP 排定的問題與建議（不勾不改、勾了才改、改完沒有問題）、直接開會的問題與建議時段、AI 題目沒有姓名與班級座號。
 
 **還沒做**：① 開課的「時段不夠」等卡片問題沒有自動修正（要人決定減節數或放寬不排課時段）；直接開會在「帶入出席名單」之前不檢查（還不知道有誰）；段考的「一鍵修正」在主執行緒跑（和自動排列一樣，範例資料不到 1 秒）。
+
+---
+
+## 9g. 一個學期好幾份段考、這次不用的服務、跨兩節的考試
+
+板橋要用段考頁排九年級複習考，同時第2次段考（12/1–12/2，交卷名單的「未到」決定補考名單）要原封不動。原本一個學期只有 `exam/main`，「開始新段考」會蓋掉它。
+
+| 做什麼 | 在哪裡 |
+|---|---|
+| 選段考（沒指定＝上次看的；再沒有＝還沒考完的最先那一份，都考完＝最後考的） | `/admin/exam/?eid=`；選單在名稱旁邊；上次看的記在這台電腦（`rc-exam-eid`） |
+| 新增段考：名稱；從目前這一份複製考試節次／教室／監考老師；考試的年級；服務從 IEP 帶入或先空白；這次不用的服務；建立時自動排列 | 「新增段考」對話框（`examData.newExam`）；原本那一份不動 |
+| 改名 | 名稱欄（`title`，和以前一樣） |
+| 刪除（至少留一份）：考程、名單、排法、監考、交卷勾選、通知單、試場、學生考場、查考場連結 | 「刪除」（`deleteExamOps`＋`examView.dropViews`） |
+| 改年級、服務來源、這次不用的服務 | ② 考程與教室「05 年級與服務」；改了自動拿掉多的排法、補排多出來的科次（已排的不動，可復原） |
+| ① 名單：這次不用的服務那一欄畫刪除線、變淡 | `StuStep` |
+| 老師 `/me/exam/`：一份段考一段（照日期；已考完的收起來）；`/me/` 今天的待辦「今天監考 n 場（段考名稱）」 | `today.todos` 的 `examPlace`、`examTitle` |
+| 檢視 `/viewer/exam/`：好幾份時可以選，預設現在該看的那一份 | |
+| 管理者今天的待辦：每一份段考一行「「名稱」還有 n 科次沒排考場」（只有一份時和以前一樣），連到那一份 | `examData.examTodos` |
+| 查考場連結：每一份段考各有自己的鑰匙與連結（`publicViews.eid`） | 原本就帶 eid；`pushViews`／`refreshViews` 多一個 eid 參數 |
+| 統計的監考節數：每一份 `exam/{eid}` 合起來 | 原本就是（`stats.examDuty`） |
+
+**資料**（不用搬：`main` 就是原本那一份）
+
+```
+exam/{eid}                 考程、試場、監考對照（大家讀）；eid＝main 或 e＋時間（英數）
+exam/{eid}/private/data    名單、服務、排法、交卷勾選…；settings 多三個新版才有的欄位：
+                             grades:[9]        只考這幾個年級（名冊只帶入這幾個年級；沒有＝全部）
+                             svcSrc:'none'     服務不從 IEP 帶入（沒有＝帶入）
+                             svcOff:['oral']   這次不用的服務（沒有＝全部都排）
+exam/{eid}/private/notice  通知單
+exam/{eid}/private/view    查考場連結的鑰匙
+exam/{eid}/placements/*    試場（監考老師讀自己的）
+exam/{eid}/seats/*         學生考場
+```
+
+- records 的 key 原本就是 `${eid}/…`（`nx-split` 的 `splitExam`、`joinExam`、`pathOf`）。`examOps(R, E, N, eid)` 只拿這一份的文件來比對，存一份不會刪到別份（之前是整個集合比對）。
+- Firestore Repo：試場、學生考場的查詢改成跟著讀到的 `exam/*` 增減（和 private 的監看同一套 `depSources`）：管理者整個子集合；老師 `where('proctorIds'|'teacherIds','array-contains',tid)`；檢視不查。
+- **這次不用的服務**：`examCore.effSv(D, stu)`＝學生的服務拿掉 `svcOff` 那幾種，學生存的 `sv` 不改。`compile`（排列）、`itinHtml`（動線的服務欄）、`syncNotice`（通知單的延長、灰底）用它；服務表、交卷名單、查考場、試場文件本來就從排列的結果來。只有某一種服務的學生（例：只有口頭）就不排、不出通知單，也不列在「有服務卻沒排進去」。沒有 `svcOff` 時 `effSv` 就是 `stu.sv` 本身，結果一模一樣（`exam.test.ts`、`notice.test.ts` 的比對照舊）。服務表上方的圖例照舊列出全部五種（紙張格式不變）。
+- **跨兩節的考試**：考程本來就寫得出來（開始、結束、延長分鐘、延長在前／後；節次是自由文字）：社會【8:20/8:40-9:50】＝節次「第1-2節」、08:40～09:50、延長 20 分、在前；英文【9:55/10:15-11:45】＝「第3-4節」、10:15～11:45、20 分、在前。排列、動線、服務表、交卷名單、查考場用的是時間與節次文字，不用改。通知單（一節一列）原本只填第一個數字那一節；現在節次寫「1-2」「3～4」「1至2」時，每一節都填同一科、同一個時間、同一個地點（延長的學生每一節都是提早的時間）。只寫一節時和以前一樣。
+
+**規則**：不用改（`firestore.rules.next` 與根目錄 `firestore.rules` 都是 `exam/{eid}`，一個字都沒動）。`settings` 在 `private/data` 的 JSON 裡；`exam/{eid}` 的欄位（`examShape`）不變。
+
+**和以前不同的地方**
+- 「開始新段考」（在同一份上清掉排法、監考、交卷勾選）拿掉，改成「新增段考」（`startNewExam` 留著，測試照跑）。
+- 新增的段考不複製補考節、排法、監考分配、備註、交卷勾選；監考老師的「這次監考節數」清掉重算。
+
+**測試**
+- `test/exam-multi.test.ts`（10 項）：沒關掉時排列模型一模一樣；關掉口頭（學生服務不變、只有口頭的不排、動線／服務表／查考場／通知單沒有口頭）；關掉延長（通知單沒有延長時間）；複習考的時間（延長的 8:20、其他 8:40、9:50 結束）；通知單跨兩節；只寫一節照舊；新增九年級複習考（第一份的文件與 rev 都沒動、各自存、存第一份不碰第二份、刪掉第二份只刪它的）；老師讀得到兩份的試場、今天的監考；現在該看的那一份；改年級、服務不從 IEP 帶入。
+- `test/rules-exam.test.ts` 加 3 項：第二份的新增（老師、檢視、別校、多出欄位被拒）、兩份各讀自己的試場與學生考場、刪掉整份；查考場連結要登記在那一份的 `private/view`（登記在第一份不算），刪掉登記後讀不到。
+- `test/e2e-exam-multi.test.ts`（模擬器，學校 s7）：管理者排第2次段考（勾一位未到）→ 新增九年級複習考（口頭不用）並排好 → 第一份的內容與 rev 都沒變 → 兩份都有監考的老師 `load()`、`watch()` 都讀得到兩份裡自己的試場，讀不到 private 與整個子集合 → 第二份的查考場連結 → 刪掉第二份（連結失效），第一份還在。
+
+**還沒做**
+- 跨兩節的考試在監考統計裡和一節的一樣算 1 場（延長 1.5）；要照節數算要改 `procQuota`（`exam.test.ts` 的比對要一起看）。
+- 刪除段考前沒有自動下載備份（「設定 › 資料與備份」的備份含全部 `exam`、`examPrivate`）。
