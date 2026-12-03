@@ -269,7 +269,8 @@ export function syncNotice(D: NoticeData, P: any, cur = 0, opt: { extStudy?: boo
   // 跨兩節以上的考試（節次寫「第1-2節」「3～4節」）：每一節都填同一科、同一個時間與地點
   const pspan = (s: any): number[] => {
     const i = pidx(s),
-      m = String(s.period).match(/\d+\s*[-–—~～至到]\s*(\d+)/),
+      // 板橋寫「第1.2節」；也接受「1、2」「1,2」「1和2」
+      m = String(s.period).match(/\d+\s*[-–—~～至到.．、,，和與&]\s*(\d+)/),
       j = m ? D.periods.findIndex((p) => String(p.n) === m[1]) : -1;
     return i < 0 || j <= i ? [i] : Array.from({ length: j - i + 1 }, (_, k) => i + k);
   };

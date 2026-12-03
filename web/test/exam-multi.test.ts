@@ -116,6 +116,15 @@ describe("跨兩節的考試（複習考：社會【8:20/8:40-9:50】、英文�
     // 張小安（電腦、只有國文作文）不考
     expect(N.students.some((s) => s.name === "張小安")).toBe(false);
   });
+  it("板橋的寫法「第1.2節」「第3、4節」也算兩節", () => {
+    const D = mock();
+    D.sessions[0].period = "第1.2節";
+    D.sessions[1].period = "第3、4節";
+    const N = nNormalize(nDefault());
+    syncNotice(N, clone(arranged(D).D));
+    for (const i of [0, 1]) expect(N.periods[i].d[0]).toMatchObject({ s: "08:40", e: "09:50", subj: "社會" });
+    for (const i of [2, 3]) expect(N.periods[i].d[0]).toMatchObject({ s: "10:15", e: "11:45", subj: "英文" });
+  });
   it("節次只寫一節（第1節）時和原本一樣只填那一節", () => {
     const D = mock();
     D.sessions[0].period = "第1節";
