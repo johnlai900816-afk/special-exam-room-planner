@@ -10,6 +10,7 @@ import {
   SV,
   compile,
   dateKey,
+  effSv,
   evaluate,
   fmt,
   fromState,
@@ -941,7 +942,8 @@ export function itinHtml(X: Ctx): string {
     const stu = M.parts[list[0]].stu;
     let prev: number | null = null,
       ch = 0;
-    const svs = SV.filter((v) => stu.sv[v.id] === "*" || (Array.isArray(stu.sv[v.id]) && stu.sv[v.id].length))
+    const sv: any = effSv(D, stu);
+    const svs = SV.filter((v) => sv[v.id] === "*" || (Array.isArray(sv[v.id]) && sv[v.id].length))
       .map((v) => (v.id === "small" ? "人數調整" : v.name))
       .join("、");
     h += "<tr><td>" + esc(stu.cls + (stu.seat ? "-" + stu.seat : "")) + "</td><td>" + esc(stu.name) + "</td><td>" + esc(svs) + "</td>";

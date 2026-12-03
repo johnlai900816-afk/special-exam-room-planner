@@ -4,7 +4,7 @@
      syncNotice：從段考考場帶入日期、考科、時間、地點（notice.html 的 syncPlanner）
      NOTICE_CSS：notice.html 的 <style> 裡和紙張、列印有關的每一行，逐字複製
    test/notice.test.ts 把 notice.html 的原文放在沙盒裡跑，好幾種輸入逐字比對 HTML；CSS 一行一行比對。改這裡要一起改 notice.html。 */
-import { dateKey, normDate } from "./examCore";
+import { dateKey, effSv, normDate } from "./examCore";
 
 export interface NoticeCell {
   loc?: string;
@@ -266,6 +266,13 @@ export function syncNotice(D: NoticeData, P: any, cur = 0, opt: { extStudy?: boo
     const m = String(s.period).match(/\d+/);
     return m ? D.periods.findIndex((p) => String(p.n) === m[0]) : -1;
   };
+  // 跨兩節以上的考試（節次寫「第1-2節」「3～4節」）：每一節都填同一科、同一個時間與地點
+  const pspan = (s: any): number[] => {
+    const i = pidx(s),
+      m = String(s.period).match(/\d+\s*[-–—~～至到]\s*(\d+)/),
+      j = m ? D.periods.findIndex((p) => String(p.n) === m[1]) : -1;
+    return i < 0 || j <= i ? [i] : Array.from({ length: j - i + 1 }, (_, k) => i + k);
+  };
   dates.slice(0, 2).forEach((dt, d) => {
     const s = P.sessions.find((x: any) => ndate(x) === dt),
       m = String(dt).match(/(\d+)\D+(\d+)$/);
@@ -286,20 +293,21 @@ export function syncNotice(D: NoticeData, P: any, cur = 0, opt: { extStudy?: boo
     }),
   );
   P.sessions.forEach((s: any) => {
-    const d = dates.indexOf(ndate(s)),
-      i = pidx(s);
-    if (d < 0 || d > 1 || i < 0 || s.makeup) return;
-    if (i >= D.amCount) D.days[d].pmMerge = false;
-    const x = D.periods[i].d[d],
-      g: number[] = s.grades || [],
-      rest = allG.filter((y) => !g.includes(y));
-    x.s = fmt(hm(s.start));
-    x.e = fmt(hm(s.end));
-    x.pl = 1;
-    const ns =
-      g.length && rest.length ? s.subject + "(" + g.map((y) => GN[y] || y).join("") + ")/自習(" + rest.map((y) => GN[y] || y).join("") + ")" : s.subject;
-    if (x.plSubj === undefined || x.subj === x.plSubj) x.subj = ns; // 在「考試設定」改過科目寫法的，保留你的寫法
-    x.plSubj = ns;
+    const d = dates.indexOf(ndate(s));
+    for (const i of pspan(s)) {
+      if (d < 0 || d > 1 || i < 0 || s.makeup) return;
+      if (i >= D.amCount) D.days[d].pmMerge = false;
+      const x = D.periods[i].d[d],
+        g: number[] = s.grades || [],
+        rest = allG.filter((y) => !g.includes(y));
+      x.s = fmt(hm(s.start));
+      x.e = fmt(hm(s.end));
+      x.pl = 1;
+      const ns =
+        g.length && rest.length ? s.subject + "(" + g.map((y) => GN[y] || y).join("") + ")/自習(" + rest.map((y) => GN[y] || y).join("") + ")" : s.subject;
+      if (x.plSubj === undefined || x.subj === x.plSubj) x.subj = ns; // 在「考試設定」改過科目寫法的，保留你的寫法
+      x.plSubj = ns;
+    }
   });
   D.periods.forEach((p) =>
     p.d.forEach((x) => {
@@ -339,7 +347,8 @@ export function syncNotice(D: NoticeData, P: any, cur = 0, opt: { extStudy?: boo
   const liveIds = new Set<string>(P.students.filter((x: any) => x.on !== false).map((x: any) => String(x.id)));
   P.students.forEach((ps: any) => {
     if (ps.on === false) return;
-    const cells: Record<string, NoticeCell> = {},
+    const sv: any = effSv(P, ps),
+      cells: Record<string, NoticeCell> = {},
       ext: Record<string, "before" | "after"> = {},
       waits: { subj: string; s: any }[] = [];
     for (const k in P.assign || {}) {
@@ -352,23 +361,24 @@ export function syncNotice(D: NoticeData, P: any, cur = 0, opt: { extStudy?: boo
         r = roomById[a.room];
       if (!s || !r) continue;
       if (s.makeup) waits.push({ subj, s });
-      const d = dates.indexOf(ndate(s)),
-        i = pidx(s);
-      if (d < 0 || d > 1 || i < 0) continue;
-      const has = (v: string) => {
-        const sc = ps.sv && ps.sv[v];
-        return sc === "*" || (Array.isArray(sc) && sc.includes(subj));
-      };
-      const c: NoticeCell = { loc: r.name },
-        e = +s.extMin || 0;
-      if (has("ext") || has("pc")) c.shade = true;
-      if (has("ext") && e) {
-        if (s.extMode === "before") c.s = fmt(hm(s.start) - e);
-        else c.e = fmt(hm(s.end) + e);
-        ext[d + "-" + i] = s.extMode === "before" ? "before" : "after";
+      const d = dates.indexOf(ndate(s));
+      for (const i of pspan(s)) {
+        if (d < 0 || d > 1 || i < 0) continue;
+        const has = (v: string) => {
+          const sc = sv && sv[v];
+          return sc === "*" || (Array.isArray(sc) && sc.includes(subj));
+        };
+        const c: NoticeCell = { loc: r.name },
+          e = +s.extMin || 0;
+        if (has("ext") || has("pc")) c.shade = true;
+        if (has("ext") && e) {
+          if (s.extMode === "before") c.s = fmt(hm(s.start) - e);
+          else c.e = fmt(hm(s.end) + e);
+          ext[d + "-" + i] = s.extMode === "before" ? "before" : "after";
+        }
+        if (s.makeup) c.subj = subj + "(補考)";
+        cells[d + "-" + i] = c;
       }
-      if (s.makeup) c.subj = subj + "(補考)";
-      cells[d + "-" + i] = c;
     }
     // 改到補考節的學生：正考那一節要待在自習等候教室（以前會印成「原班」，學生會走錯地方）
     waits.forEach((w) => {
@@ -376,10 +386,11 @@ export function syncNotice(D: NoticeData, P: any, cur = 0, opt: { extStudy?: boo
       P.sessions
         .filter((x: any) => x.subject === w.subj && !x.makeup && (!g || (x.grades || []).includes(g)))
         .forEach((x: any) => {
-          const d = dates.indexOf(ndate(x)),
-            i = pidx(x);
-          if (d < 0 || d > 1 || i < 0 || cells[d + "-" + i]) return;
-          cells[d + "-" + i] = { loc: waitR ? waitR.name : "自習等候教室", subj: "自習/(" + w.subj + "改補考)", shade: true };
+          const d = dates.indexOf(ndate(x));
+          for (const i of pspan(x)) {
+            if (d < 0 || d > 1 || i < 0 || cells[d + "-" + i]) continue;
+            cells[d + "-" + i] = { loc: waitR ? waitR.name : "自習等候教室", subj: "自習/(" + w.subj + "改補考)", shade: true };
+          }
         });
     });
     // 前一節延長（考到下一節）或後一節延長（提早開始）：中間沒考試的那一節在那間教室自習，不回原班（板橋 2026-11）。

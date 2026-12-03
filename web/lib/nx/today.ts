@@ -2,7 +2,7 @@
    行為照舊版 teacher.js（rToday）與 checkin.js（sessionsOn、countIn、attStats），資料改成分拆後的 records（點名一節一份文件）。 */
 import { DAYS } from "../core";
 import { IEP } from "../iep";
-import type { AttendanceDoc, IepInviteDoc } from "../model";
+import type { AttendanceDoc, ExamPlaceDoc, IepInviteDoc } from "../model";
 import type { Board } from "../schedule";
 import { TEACH } from "../teach";
 import type { Period, RcData } from "../types";
@@ -126,7 +126,7 @@ export function tapRecord(
 }
 
 export interface Todo {
-  kind: "att" | "iep-owe" | "iep-ready" | "due";
+  kind: "att" | "iep-owe" | "iep-ready" | "due" | "exam";
   text: string;
   /** 按鈕上的字 */
   act: string;
@@ -141,6 +141,9 @@ export interface TodayInput {
   hm: string;
   attendance: Record<string, AttendanceDoc>;
   invites: Record<string, IepInviteDoc>;
+  /** 我監考的試場（key 是 `${eid}/…`）與段考名稱：今天有監考就列出來 */
+  examPlace?: Record<string, ExamPlaceDoc>;
+  examTitle?: Record<string, string>;
 }
 
 /** 待辦：要點名的課、IEP 要回覆的、我開的調查回覆齊了可以排、我個管的學生 30 天內到期 */
@@ -159,6 +162,16 @@ export function todos(x: TodayInput): Todo[] {
     out.push({ kind: "iep-owe", text: "IEP 時間調查「" + (v.round || v.kind) + "」還沒填" + (v.due ? "（" + md(v.due) + " 前）" : ""), act: "填空堂", href: "/me/iep/?tab=inv" }),
   );
   readyRounds(D, tid).forEach((R) => out.push({ kind: "iep-ready", text: "「" + (R.name || R.kind) + "」回覆齊了，可以排時間", act: "排定", href: "/me/iep/?tab=plan&r=" + encodeURIComponent(R.id) }));
+  // 今天的監考（每一份段考一行；日期寫「12/1」或「2026/12/1」都算）
+  const md0 = +today.slice(5, 7) + "/" + +today.slice(8, 10);
+  const byExam: Record<string, number> = {};
+  Object.entries(x.examPlace || {}).forEach(([k, p]) => {
+    const d = String(p.date || "").match(/(\d{1,2})\s*[\/月.\-]\s*(\d{1,2})\D*$/);
+    if ((p.proctorIds || []).includes(tid) && d && +d[1] + "/" + +d[2] === md0) byExam[k.split("/")[0]] = (byExam[k.split("/")[0]] || 0) + 1;
+  });
+  Object.entries(byExam).forEach(([eid, n]) =>
+    out.push({ kind: "exam", text: "今天監考 " + n + " 場" + (x.examTitle?.[eid] ? "（" + x.examTitle[eid] + "）" : ""), act: "交卷名單", href: "/me/exam/" }),
+  );
   TEACH.dueSoon(D, tid, today, 30).forEach((d) =>
     out.push({
       kind: "due",

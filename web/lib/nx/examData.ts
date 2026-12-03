@@ -1,20 +1,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/* 段考資料 ⇄ 分拆文件：
-     exam/main                 考程、試場、監考對照（大家讀；functions/nx-split.js splitExam）
-     exam/main/private/data    學生名單、服務、排法、交卷勾選…（只有管理者／編輯）
-     exam/main/private/notice  學生通知單補的資料
-     exam/main/private/view    查考場連結的鑰匙（只有管理者／編輯；規則用它檢查 publicViews 還有沒有效）
-     exam/main/placements/*    一節一間試場：監考老師讀自己的（交卷名單）   ← 存段考時一起產生
-     exam/main/seats/*         一位學生的考場：讀得到這位學生的老師讀得到  ← 存段考時一起產生
+/* 段考資料 ⇄ 分拆文件（一個學期可以有好幾份段考，eid＝段考代號；最早的那一份是 main）：
+     exam/{eid}                 考程、試場、監考對照（大家讀；functions/nx-split.js splitExam）
+     exam/{eid}/private/data    學生名單、服務、排法、交卷勾選…（只有管理者／編輯）
+     exam/{eid}/private/notice  學生通知單補的資料
+     exam/{eid}/private/view    查考場連結的鑰匙（只有管理者／編輯；規則用它檢查 publicViews 還有沒有效）
+     exam/{eid}/placements/*    一節一間試場：監考老師讀自己的（交卷名單）   ← 存段考時一起產生
+     exam/{eid}/seats/*         一位學生的考場：讀得到這位學生的老師讀得到  ← 存段考時一起產生
    學生、監考老師來自名冊（舊版 exam.html?embed 的 rosterPull，逐行照搬）：學生 id 和名冊一樣，服務從個案頁的 IEP（private.examSvc）帶入。 */
 import { sameTeacher } from "../exam";
 import { NX, type DiffOps } from "../legacy";
 import type { ExamPlaceDoc, ExamSeatDoc, TermRecords } from "../model";
 import type { RcData } from "../types";
-import { defaultData, fmt, labelOf, svcFromRoster, type ExamD } from "./examCore";
-import { build, cellMap, findRowsAll, normalize, pinfo, ttSnap, usedCells, waitMap, type Ctx } from "./examOut";
+import { dateKey, defaultData, fmt, gradeOf, labelOf, sortDates, svcFromRoster, type ExamD } from "./examCore";
+import { build, cellMap, dateOf, findRowsAll, normalize, pinfo, runSolve, ttSnap, usedCells, waitMap, type Ctx } from "./examOut";
 import { normalize as nNormalize, type NoticeData } from "./notice";
 
+/** 最早的那一份段考（和舊版 exams/main 一樣） */
 export const EID = "main";
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
@@ -39,8 +40,13 @@ export function rosterPull(D: ExamD, R: any): { ch: boolean; relink: number; war
     }
     x.hold = 1;
   }; // hold＝先不寫回名冊，等老師按「確認好了」
+  // 這次段考只考某幾個年級（settings.grades，例：九年級複習考）：其他年級的學生不帶進來，已經帶進來的拿掉
+  const gs: number[] = Array.isArray(D.settings?.grades) ? (D.settings.grades as number[]) : [];
+  const inG = (x: { cls: unknown }) => !gs.length || gs.includes(gradeOf(x));
+  const svOn = D.settings?.svcSrc !== "none"; // 服務一開始是空的（不從 IEP 帶入）
   R.students.forEach((r: any) => {
     if (!r.name && !r.cls) return;
+    if (!inG(r)) return;
     const free = (x: any) => !seen.has(x) && !rid.has(x.id) && String(x.cls) === String(r.cls);
     let s: any = D.students.find((x) => x.id === r.id);
     if (!s) s = D.students.find((x) => free(x) && x.name && nm(x.name) === nm(r.name) && (x.rs ? seatEq(x.seat, r.seat) : !x.seat || !r.seat || seatEq(x.seat, r.seat)));
@@ -79,7 +85,7 @@ export function rosterPull(D: ExamD, R: any): { ch: boolean; relink: number; war
       delete s.chk;
       ch = true;
     } // 又對上名冊了
-    if (r.examSvc && svcFromRoster(s, r.examSvc)) ch = true; // IEP 填的段考服務
+    if (svOn && r.examSvc && svcFromRoster(s, r.examSvc)) ch = true; // IEP 填的段考服務
     seen.add(s);
   });
   // 只有在名冊明確刪除過的學生（R.gone）才從考場拿掉；單純「名冊裡沒有」不會刪，避免空白或舊的名冊把考場清空
@@ -87,6 +93,11 @@ export function rosterPull(D: ExamD, R: any): { ch: boolean; relink: number; war
   if (gone.size) {
     D.students = D.students.filter((s) => !gone.has(s.id));
     if (D.students.length !== n) ch = true;
+  }
+  if (gs.length) {
+    const n2 = D.students.length;
+    D.students = D.students.filter((s) => !s.rs || inG(s));
+    if (D.students.length !== n2) ch = true;
   }
   // 連過名冊、現在名冊裡卻找不到的：可能在名冊改了班級座號姓名。不刪，標出來請老師確認
   D.students.forEach((s) => {
@@ -133,8 +144,8 @@ export interface Loaded {
   warnN: number;
 }
 /** records ＋ 名冊（toCoreD 的 D）→ 段考資料（舊版 exam.html?embed 一打開做的事） */
-export function loadExam(R: TermRecords, roster: RcData | null): Loaded {
-  const j = NX.joinExam(R, EID);
+export function loadExam(R: TermRecords, roster: RcData | null, eid: string = EID): Loaded {
+  const j = NX.joinExam(R, eid);
   const saved = !!j.exam;
   // 沒存過也先補齊欄位（舊版第一次存的是沒補齊的，下次打開補齊後又要再存一次）
   const E: ExamD = normalize(saved ? clone(j.exam) : defaultData(), defaultData);
@@ -158,7 +169,7 @@ export function loadExam(R: TermRecords, roster: RcData | null): Loaded {
 /* ---------- 老師端的兩種文件 ---------- */
 const sk = (s: { cls: string; seat: string }) => String(s.cls) + "|" + String(+s.seat || 0).padStart(3, "0");
 /** 每一節每一間試場（有考試或自習等候的）→ placements 文件；proctorIds 用姓名對名冊老師 */
-export function placementDocs(X: Ctx, teachers: Record<string, { name: string }>): Record<string, ExamPlaceDoc> {
+export function placementDocs(X: Ctx, teachers: Record<string, { name: string }>, eid: string = EID): Record<string, ExamPlaceDoc> {
   const { D, M, ST } = X;
   const cells = cellMap(X),
     waits = waitMap(X),
@@ -188,7 +199,7 @@ export function placementDocs(X: Ctx, teachers: Record<string, { name: string }>
     const wait = w
       .map((p) => ({ c: String(M.parts[p].stu.cls), s: String(M.parts[p].stu.seat || ""), n: String(M.parts[p].stu.name || ""), j: String(M.parts[p].subject) }))
       .sort((a, b) => sk({ cls: a.c, seat: a.s }).localeCompare(sk({ cls: b.c, seat: b.s })));
-    out[EID + "/" + NX.encId(c.key)] = {
+    out[eid + "/" + NX.encId(c.key)] = {
       ses: T.id,
       room: R.id,
       date: String(T.date || ""),
@@ -208,7 +219,7 @@ export function placementDocs(X: Ctx, teachers: Record<string, { name: string }>
   return out;
 }
 /** 名冊裡的學生（有 teacherIds 的）→ seats 文件；內容和舊版班級查考場連結的欄位一樣少 */
-export function seatDocs(X: Ctx, students: TermRecords["students"]): Record<string, ExamSeatDoc> {
+export function seatDocs(X: Ctx, students: TermRecords["students"], eid: string = EID): Record<string, ExamSeatDoc> {
   const rows = findRowsAll(X);
   const out: Record<string, ExamSeatDoc> = {};
   X.D.students.forEach((s, si) => {
@@ -217,7 +228,7 @@ export function seatDocs(X: Ctx, students: TermRecords["students"]): Record<stri
     const readers = [...new Set([...(doc.teacherIds || []), ...(doc.caseMgrId ? [doc.caseMgrId] : [])])];
     const mine = rows.filter((r) => r.si === si).sort((a, b) => a.k - b.k);
     if (!readers.length || !mine.length) return;
-    out[EID + "/" + NX.encId(s.id)] = {
+    out[eid + "/" + NX.encId(s.id)] = {
       teacherIds: readers,
       cls: String(s.cls),
       seat: String(s.seat || ""),
@@ -228,11 +239,14 @@ export function seatDocs(X: Ctx, students: TermRecords["students"]): Record<stri
   return out;
 }
 
-/** 要寫的段考文件（考程、名單、通知單、試場、學生考場）；內容一樣的不寫。view（連結鑰匙）不在這裡動 */
-export function examOps(R: TermRecords, E: ExamD, N: NoticeData | null): DiffOps {
+/** records 裡屬於這一份段考的（key 是 `${eid}/…`） */
+const ofExam = <T,>(o: Record<string, T> | undefined, eid: string): Record<string, T> => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k.startsWith(eid + "/")));
+
+/** 要寫的段考文件（考程、名單、通知單、試場、學生考場）；內容一樣的不寫。view（連結鑰匙）不在這裡動；別份段考不動 */
+export function examOps(R: TermRecords, E: ExamD, N: NoticeData | null, eid: string = EID): DiffOps {
   const X = build(clone(E));
-  const sp = NX.splitExam(clone(E), N ? clone(N) : undefined, EID);
-  const keepNotice = !N && R.examPrivate[EID + "/notice"];
+  const sp = NX.splitExam(clone(E), N ? clone(N) : undefined, eid);
+  const keepNotice = !N && R.examPrivate[eid + "/notice"];
   const noView = <T,>(o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.endsWith("/view") && !(keepNotice && k.endsWith("/notice"))));
   // private 是整份 JSON 字串：內容一樣（只有 key 的順序不同，例如讀進來補齊欄位後）就沿用原本的字串，不重寫
   for (const id of Object.keys(sp.examPrivate)) {
@@ -243,16 +257,119 @@ export function examOps(R: TermRecords, E: ExamD, N: NoticeData | null): DiffOps
       /* 舊的讀不懂就照新的寫 */
     }
   }
-  const before = { exam: R.exam, examPrivate: noView(R.examPrivate), examPlace: R.examPlace || {}, examSeat: R.examSeat || {} };
-  const after = { exam: sp.exam, examPrivate: noView(sp.examPrivate), examPlace: placementDocs(X, R.teachers), examSeat: seatDocs(X, R.students) };
+  const before = {
+    exam: R.exam[eid] ? { [eid]: R.exam[eid] } : {},
+    examPrivate: noView(ofExam(R.examPrivate, eid)),
+    examPlace: ofExam(R.examPlace, eid),
+    examSeat: ofExam(R.examSeat, eid),
+  };
+  const after = { exam: sp.exam, examPrivate: noView(sp.examPrivate), examPlace: placementDocs(X, R.teachers, eid), examSeat: seatDocs(X, R.students, eid) };
   return NX.diff(before, after, ["exam", "examPrivate", "examPlace", "examSeat"]);
 }
 
-/** 今天的待辦用：段考還有幾科次沒排考場（舊 app.js examInfo） */
+/* ---------- 一個學期好幾份段考 ---------- */
+export interface ExamInfo {
+  eid: string;
+  title: string;
+  /** 考試的日期（排好順序，例：12/1） */
+  dates: string[];
+  /** 第一天、最後一天（看不出日期時 null） */
+  first: Date | null;
+  last: Date | null;
+}
+type ExamLike = { title?: unknown; sessions?: unknown };
+/** 這學期的每一份段考，照第一天考試的日期排（沒有考程的排最後） */
+export function examList(R: Pick<TermRecords, "exam">, now: Date = new Date()): ExamInfo[] {
+  return Object.entries(R.exam || {})
+    .map(([eid, e]) => {
+      const x = e as ExamLike;
+      const ses = (Array.isArray(x.sessions) ? x.sessions : []) as { date?: string; dow?: string }[];
+      const dates = sortDates([...new Set(ses.map((s) => String(s.date || "")).filter(Boolean))]);
+      const at = (d: string | undefined) => (d ? dateOf({ title: String(x.title || ""), sessions: ses } as unknown as ExamD, d, ses.find((s) => s.date === d)?.dow, now) : null);
+      return { eid, title: String(x.title || ""), dates, first: at(dates[0]), last: at(dates[dates.length - 1]) };
+    })
+    .sort((a, b) => (a.dates.length ? dateKey(a.dates[0]) : 9e9) - (b.dates.length ? dateKey(b.dates[0]) : 9e9) || (a.eid === EID ? -1 : b.eid === EID ? 1 : a.eid.localeCompare(b.eid)));
+}
+/** 現在該看的那一份：還沒考完的裡面最先考的；都考完了就是最後考的那一份 */
+export function currentExam(list: ExamInfo[], now: Date = new Date()): string {
+  if (!list.length) return EID;
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const open = list.filter((x) => x.last && x.last.getTime() >= t0);
+  if (open.length) return open[0].eid;
+  const done = list.filter((x) => x.last).sort((a, b) => a.last!.getTime() - b.last!.getTime());
+  return done.length ? done[done.length - 1].eid : list[0].eid;
+}
+export const examName = (x: { title?: string; eid?: string } | null | undefined) => (x && x.title) || "未命名的段考";
+
+/** 新段考的代號（和已有的不重複；只用英數，放得進文件路徑與查考場連結） */
+export function newExamId(R: Pick<TermRecords, "exam">, now = Date.now()): string {
+  let id = "e" + now.toString(36);
+  while ((R.exam || {})[id]) id += "x";
+  return id;
+}
+export interface NewExamOpt {
+  title: string;
+  /** 從哪一份複製（沒有＝不複製） */
+  from?: ExamD | null;
+  rooms?: boolean;
+  proctors?: boolean;
+  sessions?: boolean;
+  /** 只考這幾個年級（空＝全部） */
+  grades?: number[];
+  /** 服務：roster＝從名冊的 IEP 帶入；none＝空的，自己填 */
+  svc?: "roster" | "none";
+  /** 這次不用的服務（例：['oral']） */
+  svcOff?: string[];
+}
+/** 新的一份段考（不動原本那一份）：考程、教室、監考老師可以從原本那一份複製；學生從名冊帶入；有學生和考程就先自動排列 */
+export function newExam(roster: RcData | null, o: NewExamOpt): ExamD {
+  const E: ExamD = normalize(defaultData(), defaultData);
+  E.title = o.title;
+  E.students = [];
+  E.proctors = [];
+  E.proctorInfo = {};
+  E.sessions = [];
+  E.rooms = [];
+  const F = o.from ? normalize(clone(o.from), defaultData) : null;
+  if (F && o.rooms) E.rooms = F.rooms;
+  if (F && o.proctors) {
+    E.proctors = F.proctors;
+    E.proctorInfo = F.proctorInfo;
+    for (const n in E.proctorInfo) E.proctorInfo[n].quota = "";
+  }
+  const gs = (o.grades || []).filter((g) => [7, 8, 9].includes(g));
+  if (F && o.sessions)
+    E.sessions = F.sessions
+      .filter((s) => !s.makeup)
+      .map((s) => ({ ...s, grades: gs.length ? (s.grades || []).filter((g) => gs.includes(g)) : s.grades }))
+      .filter((s) => s.grades.length);
+  if (gs.length) E.settings.grades = gs;
+  if (o.svc === "none") E.settings.svcSrc = "none";
+  if (o.svcOff && o.svcOff.length) E.settings.svcOff = [...o.svcOff];
+  if (F) ["smallMax", "pref"].forEach((k) => F.settings[k] != null && (E.settings[k] = F.settings[k]));
+  rosterPull(E, roster);
+  const X = build(E);
+  if (X.M.parts.length) runSolve(X, "all");
+  return X.D;
+}
+/** 刪掉一份段考的全部文件（考程、名單、通知單、連結的登記、試場、學生考場） */
+export function deleteExamOps(R: TermRecords, eid: string): DiffOps {
+  const del: DiffOps["del"] = [];
+  if (R.exam[eid]) del.push({ col: "exam", id: eid });
+  (["examPrivate", "examPlace", "examSeat"] as const).forEach((c) => Object.keys(ofExam<unknown>(R[c], eid)).forEach((id) => del.push({ col: c, id })));
+  return { set: [], del };
+}
+
+/** 今天的待辦用：每一份段考還有幾科次沒排考場（舊 app.js examInfo） */
+export function examTodos(R: TermRecords): { eid: string; total: number; placed: number; title: string }[] {
+  return examList(R).flatMap((x) => {
+    const E = NX.joinExam(R, x.eid).exam as ExamD | null;
+    if (!E || !Array.isArray(E.students)) return [];
+    const a = Object.values(E.assign || {});
+    return [{ eid: x.eid, total: a.length, placed: a.filter((y) => y && y.room).length, title: E.title || "" }];
+  });
+}
+/** 最早那一份（舊的呼叫方式） */
 export function examTodo(R: TermRecords): { total: number; placed: number; title: string } | null {
-  const j = NX.joinExam(R, EID);
-  const E = j.exam as ExamD | null;
-  if (!E || !Array.isArray(E.students)) return null;
-  const a = Object.values(E.assign || {});
-  return { total: a.length, placed: a.filter((x) => x && x.room).length, title: E.title || "" };
+  return examTodos(R).find((x) => x.eid === EID) || null;
 }

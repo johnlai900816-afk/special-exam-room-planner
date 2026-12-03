@@ -59,9 +59,8 @@ function split(data: DocumentData): { doc: Record<string, unknown>; meta: Versio
   return { doc, meta: { rev: +data.rev || 0, updatedBy: String(data.updatedBy || ""), updatedAt: toDate(data.updatedAt) } };
 }
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
-/** 段考的試場、學生考場只有一份段考（exam/main，和舊版 exams/main 一樣）；records 的 key 是 `main/${docId}` */
+/** 最早的那一份段考（和舊版 exams/main 一樣）。一個學期可以有好幾份 exam/{eid}；試場、學生考場在 records 的 key 是 `${eid}/${docId}` */
 export const EXAM_EID = "main";
-const inExam = (id: string) => EXAM_EID + "/" + id;
 
 export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: FirestoreRepoOptions = {}): Repo {
   const T = `schools/${scope.sid}/terms/${scope.termId}`;
@@ -84,8 +83,6 @@ export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: Firest
     if (staff) {
       (["students", "iep", "iepInvite", "versions", "lockLog", "staff"] as const).forEach((n) => s.push({ kind: "query", col: n, q: c(n) }));
       s.push({ kind: "query", col: "attendance", q: query(c("attendance"), where("date", ">=", since)) });
-      s.push({ kind: "query", col: "examPlace", q: c("exam/" + EXAM_EID + "/placements"), key: inExam });
-      s.push({ kind: "query", col: "examSeat", q: c("exam/" + EXAM_EID + "/seats"), key: inExam });
     } else if (tid) {
       s.push({ kind: "query", col: "students", q: query(c("students"), where("teacherIds", "array-contains", tid)) });
       s.push({ kind: "query", col: "students", q: query(c("students"), where("caseMgrId", "==", tid)) });
@@ -94,23 +91,33 @@ export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: Firest
       // 填空堂：邀請我的、我發的
       s.push({ kind: "query", col: "iepInvite", q: query(c("iepInvite"), where("teacherId", "==", tid)) });
       s.push({ kind: "query", col: "iepInvite", q: query(c("iepInvite"), where("readers", "array-contains", tid)) });
-      // 段考：我監考的試場（交卷名單）、讀得到的學生的考場
-      s.push({ kind: "query", col: "examPlace", q: query(c("exam/" + EXAM_EID + "/placements"), where("proctorIds", "array-contains", tid)), key: inExam });
-      s.push({ kind: "query", col: "examSeat", q: query(c("exam/" + EXAM_EID + "/seats"), where("teacherIds", "array-contains", tid)), key: inExam });
     }
     return s;
   }
-  /** private 與段考的 private：一份一份讀（管理者全部、老師只有自己個管的） */
-  function privateRefs(R: TermRecords): { col: Collection; id: string; ref: DocumentReference }[] {
-    const out: { col: Collection; id: string; ref: DocumentReference }[] = [];
+  /** 跟著讀到的內容多出來的來源：private 與段考的 private 一份一份讀（管理者全部、老師只有自己個管的）；
+      每一份段考的試場與學生考場（管理者整個子集合；老師只查自己監考的試場、讀得到的學生的考場） */
+  type Dep = { k: string; col: Collection; ref?: DocumentReference; q?: Query; key?: (id: string) => string };
+  function depSources(R: TermRecords): Dep[] {
+    const out: Dep[] = [];
     Object.entries(R.students).forEach(([id, s]) => {
-      if (staff || (tid && s.caseMgrId === tid)) out.push({ col: "privates", id, ref: ref("privates", id) });
+      if (staff || (tid && s.caseMgrId === tid)) out.push({ k: "privates/" + id, col: "privates", ref: ref("privates", id) });
     });
-    if (staff)
-      Object.keys(R.exam).forEach((eid) =>
-        ["data", "notice", "view"].forEach((d) => out.push({ col: "examPrivate", id: eid + "/" + d, ref: ref("examPrivate", eid + "/" + d) })),
-      );
+    const c = (name: string) => collection(db, T + "/" + name);
+    Object.keys(R.exam).forEach((eid) => {
+      if (!staff && !tid) return;
+      const inExam = (id: string) => eid + "/" + id;
+      if (staff) ["data", "notice", "view"].forEach((d) => out.push({ k: "examPrivate/" + eid + "/" + d, col: "examPrivate", ref: ref("examPrivate", eid + "/" + d) }));
+      const pl = c("exam/" + eid + "/placements"),
+        se = c("exam/" + eid + "/seats");
+      out.push({ k: "examPlace/" + eid, col: "examPlace", q: staff ? pl : query(pl, where("proctorIds", "array-contains", tid)), key: inExam });
+      out.push({ k: "examSeat/" + eid, col: "examSeat", q: staff ? se : query(se, where("teacherIds", "array-contains", tid)), key: inExam });
+    });
     return out;
+  }
+  function putDep(L: Loaded, d: Dep, snap: DocumentSnapshot | QuerySnapshot | null) {
+    if (!snap) return;
+    if (d.ref) put1(L, d.col, d.k.slice(d.col.length + 1), snap as DocumentSnapshot);
+    else (snap as QuerySnapshot).forEach((x) => put1(L, d.col, d.key ? d.key(x.id) : x.id, x));
   }
 
   let cache: Loaded = { records: emptyRecords(), revs: {} };
@@ -132,7 +139,7 @@ export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: Firest
         else (await getDocs(s.q)).forEach((d) => put1(L, s.col, s.key ? s.key(d.id) : d.id, d));
       }),
     );
-    await Promise.all(privateRefs(L.records).map(async (p) => put1(L, p.col, p.id, await getDoc(p.ref))));
+    await Promise.all(depSources(L.records).map(async (d) => putDep(L, d, d.ref ? await getDoc(d.ref) : await getDocs(d.q!))));
     cache = L;
     return L;
   }
@@ -140,7 +147,7 @@ export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: Firest
   function watch(next: (x: Loaded) => void, fail?: (e: Error) => void): Unsubscribe {
     const srcs = sources();
     const state: (DocumentSnapshot | QuerySnapshot | null)[] = srcs.map(() => null);
-    const privSnaps = new Map<string, { unsub: FsUnsub; snap: DocumentSnapshot | null; col: Collection; id: string }>();
+    const privSnaps = new Map<string, { unsub: FsUnsub; snap: DocumentSnapshot | QuerySnapshot | null; d: Dep }>();
     let stopped = false;
     const emit = () => {
       if (stopped || state.some((x) => x === null)) return;
@@ -150,9 +157,9 @@ export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: Firest
         if (s.kind === "doc") put1(L, "term", "", x as DocumentSnapshot);
         else (x as QuerySnapshot).forEach((d) => put1(L, s.col, s.key ? s.key(d.id) : d.id, d));
       });
-      // private 的監看跟著學生名單增減
-      const want = privateRefs(L.records);
-      const keys = new Set(want.map((w) => w.col + "/" + w.id));
+      // private、段考試場的監看跟著學生名單、段考增減
+      const want = depSources(L.records);
+      const keys = new Set(want.map((w) => w.k));
       privSnaps.forEach((v, k) => {
         if (!keys.has(k)) {
           v.unsub();
@@ -160,21 +167,17 @@ export function createFirestoreRepo(db: Firestore, scope: RepoScope, opt: Firest
         }
       });
       want.forEach((w) => {
-        const k = w.col + "/" + w.id;
-        if (privSnaps.has(k)) return;
-        const entry = { unsub: () => {}, snap: null as DocumentSnapshot | null, col: w.col, id: w.id };
-        privSnaps.set(k, entry);
-        entry.unsub = onSnapshot(
-          w.ref,
-          (snap) => {
-            entry.snap = snap;
-            emit();
-          },
-          (e) => fail?.(e),
-        );
+        if (privSnaps.has(w.k)) return;
+        const entry = { unsub: () => {}, snap: null as DocumentSnapshot | QuerySnapshot | null, d: w };
+        privSnaps.set(w.k, entry);
+        const got = (snap: DocumentSnapshot | QuerySnapshot) => {
+          entry.snap = snap;
+          emit();
+        };
+        entry.unsub = w.ref ? onSnapshot(w.ref, got, (e) => fail?.(e)) : onSnapshot(w.q!, got, (e) => fail?.(e));
       });
       if ([...privSnaps.values()].some((v) => v.snap === null)) return;
-      privSnaps.forEach((v) => put1(L, v.col, v.id, v.snap));
+      privSnaps.forEach((v) => putDep(L, v.d, v.snap));
       cache = L;
       next(L);
     };

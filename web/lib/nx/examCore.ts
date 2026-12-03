@@ -70,7 +70,20 @@ export interface ExamD {
   sessions: ExSession[];
   rooms: ExRoom[];
   proctors: string[];
-  settings: { smallMax?: number | string; pref?: number; seed?: number; pv?: number; hand?: Record<string, number>; [k: string]: unknown };
+  settings: {
+    smallMax?: number | string;
+    pref?: number;
+    seed?: number;
+    pv?: number;
+    hand?: Record<string, number>;
+    /** 這次段考關掉的服務（新版才有） */
+    svcOff?: string[];
+    /** 只考這幾個年級（新版才有；沒有＝全部） */
+    grades?: number[];
+    /** none＝服務不從 IEP 帶入（新版才有） */
+    svcSrc?: string;
+    [k: string]: unknown;
+  };
   assign: Record<string, AssignCell>;
   proctorOf: Record<string, string>;
   supportOf: Record<string, string>;
@@ -221,6 +234,20 @@ export function hasSvc(stu: { sv?: Sv }): boolean {
   });
 }
 
+/** 這次段考關掉的服務（settings.svcOff，例：複習考「不需要口頭」）：學生存的服務不動，排列、輸出、通知單都當作沒有 */
+export function svOff(D: { settings?: { [k: string]: unknown } } | null | undefined): string[] {
+  const o = D && D.settings && D.settings.svcOff;
+  return Array.isArray(o) ? SV.map((v) => v.id).filter((id) => o.includes(id)) : [];
+}
+/** 這次段考實際用的服務（沒有關掉任何一種時就是 stu.sv 本身） */
+export function effSv(D: { settings?: { [k: string]: unknown } } | null | undefined, stu: { sv?: Sv }): Sv {
+  const off = svOff(D);
+  if (!off.length || !stu.sv) return stu.sv as Sv;
+  const o: Sv = { ...stu.sv };
+  off.forEach((k) => delete o[k as keyof Sv]);
+  return o;
+}
+
 export function compile(D: ExamD): ExModel {
   const rooms = D.rooms.map((r, i) => ({ i, id: r.id, name: r.name, cap: capOf(r.cap), type: r.type || "normal" }));
   const dates = sortDates([...new Set(D.sessions.map((s) => s.date))]);
@@ -259,6 +286,7 @@ export function compile(D: ExamD): ExModel {
     multi: Record<string, any> = {};
   D.students.forEach((stu, si) => {
     if (!stu.on) return;
+    const sv = effSv(D, stu);
     const g = gradeOf(stu),
       list: number[] = [];
     let anySubj = false;
@@ -267,7 +295,7 @@ export function compile(D: ExamD): ExModel {
         f: Record<string, boolean> = {};
       let any = false;
       for (const v of SV) {
-        let a = applies(stu.sv && stu.sv[v.id], name);
+        let a = applies(sv && sv[v.id], name);
         if (v.id === "read" && sj.noRead) a = false;
         f[v.id] = a;
         any = any || a;
@@ -291,7 +319,7 @@ export function compile(D: ExamD): ExModel {
     }
     if (list.length) byStu.push(list);
     // 有服務卻一節都沒排進去：通常是班級打錯（看不出年級），或考程裡沒有他那個年級
-    else if (hasSvc(stu))
+    else if (hasSvc({ sv }))
       noPart.push({ stu, why: !g ? "班級「" + (stu.cls || "") + "」看不出年級" : !anySubj ? "服務的科目都不在這次考程裡" : "考程裡沒有" + (GN[g] || g) + "年級的節次" });
   });
   const pairs: [number, number][] = [];
