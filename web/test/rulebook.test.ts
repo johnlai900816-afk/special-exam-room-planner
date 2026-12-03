@@ -233,7 +233,7 @@ describe("套用、復原、老師的建議", () => {
     expect(D1.settings.lockCap).toEqual({ 國文: 5 });
     const log = readLog(L.records);
     expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ by: "主任", via: "AI", tab: "sched", items: [{ key: "sDay", from: 3, to: 2, ruleNo: 7 }, { key: "lockCap.國文", from: 0, to: 5 }] });
+    expect(log[0]).toMatchObject({ by: "主任", via: "AI", tab: "sched", items: [{ key: "sDay", from: 3, to: 2, ruleNo: 7 }, { key: "lockCap.國文", from: 0, to: 5, fromText: "沒有設上限", toText: "5" }] });
 
     const u = undoChanges(log[0], (k) => schedGet(D1, k));
     expect(u.drift).toEqual([]);

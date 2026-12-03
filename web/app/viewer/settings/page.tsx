@@ -1,6 +1,7 @@
 "use client";
-/* 檢視：設定（外觀、公用電腦模式、登出）。只影響這台電腦。 */
+/* 檢視：設定（外觀、公用電腦模式、登出）。只影響這台電腦；右上角連到「規則」（/viewer/rules/，只看）。 */
 import { LogOut } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Card, Seg, SectionTitle } from "@/components/ui";
@@ -15,7 +16,12 @@ function Look() {
   const [fs, setFs] = useState<FontSize>(() => getFontSize());
   return (
     <div className="max-w-[760px]">
-      <h1 className="mb-6 text-[1.75rem] font-bold tracking-[-0.02em]">設定</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[1.75rem] font-bold tracking-[-0.02em]">設定</h1>
+        <Link href="/viewer/rules/" className="inline-flex min-h-10 items-center rounded-full border border-line2 bg-card px-4 text-[15px] hover:bg-hover">
+          規則
+        </Link>
+      </div>
       <SectionTitle no={1}>外觀</SectionTitle>
       <div className="flex flex-wrap gap-3">
         <Seg<Theme>

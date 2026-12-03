@@ -53,6 +53,7 @@ describe("規則的修改請求與建議（ruleReq）", () => {
     await assertSucceeds(getDocs(collection(editor(), Q)));
     await assertSucceeds(getDoc(doc(r1(), Q + "/a1")));
     await assertFails(getDoc(doc(r1(), Q + "/a2")));
+    await assertFails(getDoc(doc(r2(), Q + "/a1")));
     await assertSucceeds(getDocs(query(collection(r1(), Q), where("byUid", "==", "uR1"))));
     await assertFails(getDocs(collection(r1(), Q)));
     await assertFails(getDocs(collection(viewer(), Q)));

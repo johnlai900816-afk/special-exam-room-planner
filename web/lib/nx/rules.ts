@@ -598,6 +598,9 @@ export interface LogItem {
   ruleNo?: number;
   from: Val;
   to: Val;
+  /** 白話的值（例：彈性鎖課、不限），紀錄照當時的寫法顯示 */
+  fromText?: string;
+  toText?: string;
 }
 export interface LogEntry {
   id: string;
@@ -668,7 +671,10 @@ export function planRuleChange(
     byUid: o.who.uid,
     tab: o.tab,
     via: o.via,
-    items: o.changes.map((c) => ({ key: c.key, label: (defs!.find((d) => d.key === c.key) || { label: c.key }).label, ruleNo: c.ruleNo, from: c.from, to: c.to })),
+    items: o.changes.map((c) => {
+      const d = defs!.find((x) => x.key === c.key);
+      return { key: c.key, label: d ? d.label : c.key, ruleNo: c.ruleNo, from: c.from, to: c.to, fromText: valText(d, c.from), toText: valText(d, c.to) };
+    }),
   };
   if (o.tab === "exam") entry.eid = o.eid || "main";
   if (o.undoOf) entry.undoOf = o.undoOf;

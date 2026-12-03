@@ -1,5 +1,5 @@
 "use client";
-/* 設定的三個分頁：學校資料、帳號與共用、資料與備份（IA.md）。膠囊分段，用連結切換。 */
+/* 設定的四個分頁：學校資料、帳號與共用、資料與備份（IA.md）、規則（§9h）。膠囊分段，用連結切換。 */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "../ui";
@@ -8,6 +8,7 @@ const TABS: [string, string][] = [
   ["/admin/settings/school/", "學校資料"],
   ["/admin/settings/accounts/", "帳號與共用"],
   ["/admin/settings/data/", "資料與備份"],
+  ["/admin/settings/rules/", "規則"],
 ];
 
 export function SettingsTabs() {
