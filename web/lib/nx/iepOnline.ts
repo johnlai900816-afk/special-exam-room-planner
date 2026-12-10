@@ -4,7 +4,7 @@
    ・寫 iepTok：新版的老師不在舊名單的「編輯」裡，規則不讓寫，改呼叫 nxIepPublish（functions/nx-iep.js）代寫。
    ・回覆：iepSubmit 照舊寫 iepResp/{調查}/r/{雜湊}，nxIepMirror 抄一份到 iep/{調查}/responses/{雜湊}，這裡讀新位置。 */
 import { collection, getDocs } from "firebase/firestore";
-import { OLD_APP } from "@/lib/oldApp";
+import { PUBLIC_SITE } from "@/lib/oldApp";
 import { firebase } from "../firebase";
 import { IEP, type LocalTokens, type Round } from "../iep";
 import type { RcData } from "../types";
@@ -55,10 +55,10 @@ export function dropTokens(rid: string) {
   writeAll(a);
 }
 
-/** 公開頁的網址（舊版的 iep.html，正式上線中） */
+/** 公開頁的網址：新網址上的 iep.html（建置時從 repo 根目錄複製過去；舊 GitHub 網站已關閉） */
 export function urlOf(R: Round, pk: string): string {
   const t = IEP.linkTok(R, localTokens(R.id), pk);
-  return t ? OLD_APP + "iep.html?k=" + t : "";
+  return t ? PUBLIC_SITE() + "iep.html?k=" + t : "";
 }
 
 /** 發布（或更新線上內容）：每位出席者一份 iepTok/{雜湊}（不放任何「有課」；nxIepPublish 整份覆蓋，舊文件的 busy 也會清掉）。

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/flat-prefetch.mjs",
+    "build": "next build && node scripts/flat-prefetch.mjs && node scripts/copy-iep.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
