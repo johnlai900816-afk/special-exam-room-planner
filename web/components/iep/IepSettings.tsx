@@ -8,8 +8,9 @@ import { useState } from "react";
 import { useAdmin } from "@/components/AdminShell";
 import { useApply } from "@/components/admin/useApply";
 import { toast } from "@/components/Toast";
-import { Button, Card, Input, Select, SectionTitle } from "@/components/ui";
+import { Button, Card, Input, Select, SectionTitle, Textarea } from "@/components/ui";
 import { IEP } from "@/lib/iep";
+import { diffHeads, parseHeads } from "@/lib/nx/iepHead";
 import type { RcData } from "@/lib/types";
 
 const list = (v: string) => [...new Set(v.split(/[、,，;；\s]+/).map((x) => x.trim()).filter(Boolean))];
@@ -154,6 +155,16 @@ export function IepSettings() {
               <option key={x.id} value={x.name} />
             ))}
           </datalist>
+          <HeadPaste
+            cur={head}
+            lock={ro("classes") || busy}
+            onApply={(h) =>
+              edit((d) => {
+                const hh = (d.classHead = (d.classHead || {}) as Record<string, string>);
+                Object.assign(hh, h);
+              }, "已匯入 " + Object.keys(h).length + " 班導師")
+            }
+          />
           {!cls.length ? (
             <p className="text-sm text-mute">名冊還沒有學生</p>
           ) : (
@@ -185,5 +196,46 @@ export function IepSettings() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** 貼上導師名單：從 Excel 複製「班級、導師」兩欄貼上，先看新增幾班、換人幾班，再匯入 */
+function HeadPaste({ cur, lock, onApply }: { cur: Record<string, string>; lock: boolean; onApply(h: Record<string, string>): unknown }) {
+  const [txt, setTxt] = useState("");
+  const P = txt.trim() ? parseHeads(txt) : null;
+  const d = P ? diffHeads(cur, P.heads) : null;
+  const n = P ? Object.keys(P.heads).length : 0;
+  return (
+    <details className="mb-3">
+      <summary className="flex min-h-10 cursor-pointer items-center text-[15px] text-blue">貼上導師名單</summary>
+      <Textarea
+        className="mt-2 w-full"
+        rows={5}
+        aria-label="導師名單"
+        placeholder={"701\t王小明\n702\t陳小華"}
+        value={txt}
+        disabled={lock}
+        onChange={(e) => setTxt(e.target.value)}
+      />
+      {P && d && (
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+          <span>
+            {n} 班：新增 {d.add.length}、換人 {d.change.length}、一樣 {d.same}
+          </span>
+          {d.change.length > 0 && <span className="text-warn">換人：{d.change.map((k) => k + " " + cur[k] + "→" + P.heads[k]).join("、")}</span>}
+          {P.bad.length > 0 && <span className="text-bad">看不懂：{P.bad.slice(0, 5).join("／")}{P.bad.length > 5 ? "…" : ""}</span>}
+          <Button
+            size="sm"
+            disabled={lock || !(d.add.length + d.change.length)}
+            onClick={async () => {
+              await onApply(P.heads);
+              setTxt("");
+            }}
+          >
+            匯入
+          </Button>
+        </div>
+      )}
+    </details>
   );
 }
