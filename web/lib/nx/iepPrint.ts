@@ -143,3 +143,46 @@ export function qrSlipsHtml(D: RcData, R: Round, people: PersonSheet[], urlOf: (
   const pk = people.filter((o) => urlOf(o.k));
   return pk.length ? cut(pk, opt.per, (o) => qrSlipHtml(D, R, o, urlOf(o.k), opt)) : "";
 }
+
+/* ── 家長版（2026-12 板橋）：家長也用 QR 填時段，學校可以選「印通知單」或「傳 LINE 訊息」 ── */
+/** 出席者是不是家長（身分有「家長」、不是老師） */
+export const isParent = (o: PersonSheet): boolean => !o.teacher && o.meets.some((m) => /家長/.test(m.role));
+
+/** 家長通知單一份（一張 A4 裁 2 份）：稱呼、為什麼要開會、掃 QR 勾時段、期限、不方便用手機找個管老師 */
+export function parentSlipHtml(D: RcData, R: Round, o: PersonSheet, url: string, opt: Pick<PrintOpt, "priv" | "host">): string {
+  const kind = R.kind || "IEP 會議";
+  const stu = [...new Set(o.meets.map((x) => IEP.stuShow(x.s, opt.priv)))].join("、");
+  const cm = [...new Set(o.meets.map((x) => x.cm).filter(Boolean))].join("、");
+  return (
+    '<div class="slip qs par"><div class="iepqr" data-t="' + E(url) + '"></div><div class="qa"><div class="hd"><b>' + E(kind) + "時間調查（家長）</b><span>" + E(D.title || "") + "</span></div>" +
+    '<div class="to">' + E(IEP.salute(o.name, o.meets.map((x) => x.role).join("、"), false)) + " 您好：</div>" +
+    "<p>我們要為 <b>" + E(stu) + "</b> 召開 " + E(kind) + "，討論孩子這學期的學習與需要的協助，誠摯邀請您參加。</p>" +
+    "<p>請用手機掃描左邊的 QR Code，點選您<b>方便</b>的時段後送出；學校會依大家的時間排定，再通知您。</p>" +
+    '<p class="due">請於 <b>' + E(IEP.fmtDate(R.due)) + "</b> 前填寫</p></div>" +
+    '<div class="qb"><p>可選的日期：' + E(IEP.fmtDate(R.d1 || "")) + "～" + E(IEP.fmtDate(R.d2 || "")) + "</p>" +
+    "<p>不方便用手機的話，請聯絡個管老師" + (cm ? " " + E(cm) : "") + "。</p>" + (opt.host ? '<p class="sg">' + E(opt.host) + " 敬啟</p>" : "") +
+    '<p class="url">' + E(urlShow(url)) + '</p></div><span class="cut" aria-hidden="true">✂</span></div>'
+  );
+}
+
+/** 家長通知單（一張 A4 兩份）：有連結的家長才印 */
+export function parentSlipsHtml(D: RcData, R: Round, people: PersonSheet[], urlOf: (pk: string) => string, opt: Pick<PrintOpt, "priv" | "host">): string {
+  const pk = people.filter((o) => isParent(o) && urlOf(o.k));
+  let h = "";
+  for (let i = 0; i < pk.length; i += 2) h += '<div class="pg iepcut n2">' + pk.slice(i, i + 2).map((o) => parentSlipHtml(D, R, o, urlOf(o.k), opt)).join("") + "</div>";
+  return h;
+}
+
+/** 給家長的 LINE 訊息（純文字，網址單獨一行，LINE 會變成可以點的連結） */
+export function parentLineText(D: RcData, R: Round, o: PersonSheet, url: string, opt: Pick<PrintOpt, "priv" | "host">): string {
+  const kind = R.kind || "IEP 會議";
+  const stu = [...new Set(o.meets.map((x) => IEP.stuShow(x.s, opt.priv)))].join("、");
+  const cm = [...new Set(o.meets.map((x) => x.cm).filter(Boolean))].join("、");
+  return [
+    IEP.salute(o.name, o.meets.map((x) => x.role).join("、"), false) + "您好：",
+    "我們要為 " + stu + " 召開 " + kind + "，討論孩子這學期的學習與需要的協助，誠摯邀請您參加。",
+    "請點下面的連結，勾選您方便的時段（" + IEP.fmtDate(R.d1 || "") + "～" + IEP.fmtDate(R.d2 || "") + "），" + (R.due ? "並於 " + IEP.fmtDate(R.due) + " 前" : "儘快") + "送出：",
+    url,
+    "有問題請聯絡個管老師" + (cm ? " " + cm : "") + "。謝謝！" + (opt.host ? "（" + opt.host + "）" : ""),
+  ].join("\n");
+}

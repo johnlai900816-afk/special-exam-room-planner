@@ -8,7 +8,7 @@ import { toast } from "@/components/Toast";
 import { Badge, Button, Card, Input, Select, cx } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
-import { noticesHtml, paperHtml, perOf, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
+import { noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { SlotGrid, StuPicker, cutLine, md } from "./Create";
 import { PeopleEditor } from "./PeopleEditor";
@@ -21,7 +21,7 @@ import { useIep, useIepSource } from "./useIep";
 
 const SYM: Record<string, string> = { y: "○", n: "╳", m: "△" };
 const F = "text-[13px] text-mute";
-type Pr = "" | "qr" | "paper" | "notice";
+type Pr = "" | "qr" | "paper" | "notice" | "parent";
 
 /** 一張幾份：和舊版同一個鍵（rc-iep-per），QR 小單與開會通知共用 */
 const PERKEY = "rc-iep-per";
@@ -619,6 +619,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
     const ppl = list.filter((o) => !only || !st.get(o.k));
     if (pr === "qr") return qrSlipsHtml(D, R, ppl, (pk) => urlOf(R, pk), { per, priv, host });
+    if (pr === "parent") return parentSlipsHtml(D, R, ppl, (pk) => urlOf(R, pk), { priv, host });
     if (pr === "paper") return ppl.map((o) => paperHtml(D, R, o, { priv, host })).join("");
     return noticesHtml(D, R, { ...no, per, host });
   }, [pr, D, R, list, only, per, priv, host, no]);
@@ -670,7 +671,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {pr && (
         <>
           <div className="ieppv no-print flex flex-wrap items-center gap-2">
-            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知" }[pr]}</b>
+            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單" }[pr]}</b>
             <span className="grow" />
             <Button tone="primary" onClick={() => drawQr(outRef.current).then(() => window.print())}>
               <Printer size={16} />

@@ -8,7 +8,7 @@ import { failText, toast } from "@/components/Toast";
 import { Badge, Button, Card, Note, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { closeOnline, publish, regen, urlOf } from "@/lib/nx/iepOnline";
-import type { Per } from "@/lib/nx/iepPrint";
+import { isParent, parentLineText, type Per } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { useDrawQr } from "./QrSlips";
 import { useIepSource } from "./useIep";
@@ -31,7 +31,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   setPriv(v: Priv): void;
   only: boolean;
   setOnly(v: boolean): void;
-  onPrint(w: "qr" | "paper"): void;
+  onPrint(w: "qr" | "paper" | "parent"): void;
 }) {
   const x = useIepSource();
   const [qr, setQr] = useState("");
@@ -176,6 +176,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
             </div>
           </details>
         )}
+        {ok && pub > 0 && <ParentPanel D={D} R={R} priv={priv} onPrint={() => onPrint("parent")} />}
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -274,5 +275,62 @@ function FragmentRow({ children, open, url }: { children: ReactNode; open: boole
         </tr>
       )}
     </>
+  );
+}
+
+/** 家長：學校自己選「印通知單」或「傳 LINE 訊息」（2026-12 板橋）。要先在「線上頁與家長」勾「家長、專業人員也發連結」並更新線上內容 */
+function ParentPanel({ D, R, priv, onPrint }: { D: RcData; R: Round; priv: Priv; onPrint(): void }) {
+  const [mode, setMode] = useState<"" | "line">("");
+  const host = IEP.hostLabel(D, R) || "";
+  const parents = IEP.webPeople(D, R).filter(isParent);
+  const withUrl = parents.map((o) => [o, urlOf(R, o.k)] as const).filter((y) => y[1]);
+  const copy = (t: string, msg: string) => navigator.clipboard?.writeText(t).then(() => toast(msg), () => toast("沒辦法自動複製，請手動複製"));
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="text-[15px]">家長</b>
+        {!R.par ? (
+          <span className="text-sm text-mute">先在「線上頁與家長」勾「家長、專業人員也發連結」，再按「更新線上內容」</span>
+        ) : !withUrl.length ? (
+          <span className="text-sm text-mute">{parents.length ? "家長的連結在別台電腦，請按「更新線上內容」" : "這次調查沒有家長"}</span>
+        ) : (
+          <>
+            <span className="text-sm text-mute">{withUrl.length} 位</span>
+            <Button size="sm" onClick={onPrint}>印家長通知單</Button>
+            <Button size="sm" aria-expanded={mode === "line"} onClick={() => setMode(mode === "line" ? "" : "line")}>
+              LINE 訊息
+            </Button>
+          </>
+        )}
+      </div>
+      {mode === "line" && withUrl.length > 0 && (
+        <div className="mt-3 flex flex-col gap-3">
+          <div>
+            <Button size="sm" onClick={() => copy(withUrl.map(([o, u]) => parentLineText(D, R, o, u, { priv, host })).join("\n\n"), "已複製 " + withUrl.length + " 則")}>
+              <Copy size={15} />
+              全部複製
+            </Button>
+          </div>
+          {withUrl.map(([o, u]) => {
+            const t = parentLineText(D, R, o, u, { priv, host });
+            return (
+              <div key={o.k} className="rounded-lg bg-sunk p-3">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <b className="text-sm">{o.name}</b>
+                  <Button size="sm" onClick={() => copy(t, "已複製")}>
+                    <Copy size={15} />
+                    複製
+                  </Button>
+                  <a className="inline-flex min-h-9 items-center rounded-full bg-[#06c755] px-3 text-sm font-medium text-white" href={"https://line.me/R/share?text=" + encodeURIComponent(t)} target="_blank" rel="noopener noreferrer">
+                    用 LINE 傳送
+                  </a>
+                </div>
+                <pre className="text-sm whitespace-pre-wrap">{t}</pre>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

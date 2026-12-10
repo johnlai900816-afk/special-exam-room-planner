@@ -166,3 +166,7 @@ table.tp-off td button.on{background:var(--bad-l);color:var(--bad);border-color:
   table.iepme td button.c{width:38px}
   .tp-hello h2{font-size:24px}
 }
+/* 家長通知單：一張 A4 兩份（2026-12） */
+.iepcut.n2 .slip{height:138mm}.iepcut.n2 .slip:nth-child(2){border-bottom:0}.iepcut.n2 .slip:nth-child(2) .cut{display:none}
+.iepcut .slip.par p{margin:1.2mm 0;font-size:12.5pt}.iepcut .slip.par .sg{text-align:right}
+.iepcut.n2 .iepqr{width:52mm;height:52mm}.iepcut.n2 .slip{font-size:12.5pt;padding:7mm 7mm}.iepcut.n2 .hd b{font-size:15pt}.iepcut.n2 .to{font-size:14pt}
