@@ -9,6 +9,7 @@ import { Badge, Button, Card, Input, Select, cx } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet } from "@/lib/nx/iepPaper";
+import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
 import { noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { SlotGrid, StuPicker, cutLine, md } from "./Create";
@@ -22,7 +23,7 @@ import { useIep, useIepSource } from "./useIep";
 
 const SYM: Record<string, string> = { y: "○", n: "╳", m: "△" };
 const F = "text-[13px] text-mute";
-type Pr = "" | "qr" | "paper" | "notice" | "parent";
+type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match";
 
 /** 一張幾份：和舊版同一個鍵（rc-iep-per），QR 小單與開會通知共用 */
 const PERKEY = "rc-iep-per";
@@ -84,6 +85,18 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
   return (
     <>
       <Card className="no-print" title={<H extra={(R.pub || []).length ? "改完按「更新線上內容」" : ""}>調整名單／時段</H>}>
+        <div className="mb-3">
+          <Button
+            size="sm"
+            disabled={ro || !R.meets.length}
+            onClick={() =>
+              confirm("全部 " + R.meets.length + " 場都照名冊重新帶入出席名單？（手動加的家長、專業人員和改過的必要／邀請會保留）") &&
+              ed((d, rr) => void rr.meets.forEach((m) => IEP.rederive(d, rr, m)))
+            }
+          >
+            全部照名冊重新帶入
+          </Button>
+        </div>
         <div className="grid max-w-[720px] grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_1fr]">
           <span className={F}>名稱</span>
           <Input disabled={ro} defaultValue={R.name} key={"n" + R.name} onBlur={(e) => e.target.value.trim() !== R.name && ed((_, rr) => void (rr.name = e.target.value.trim()))} />
@@ -401,7 +414,7 @@ function Answers({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Roun
 }
 
 /* ── ② 排定 ── */
-function Plan({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round) => void | false): Promise<boolean> }) {
+function Plan({ D, R, ed, onMatch }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round) => void | false): Promise<boolean>; onMatch(): void }) {
   const io = useIep();
   const busy = useMemo(() => io.busyOf(D, R), [io, D, R]);
   const [un, setUn] = useState<Record<string, string>>({});
@@ -425,6 +438,9 @@ function Plan({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round) 
           }
         >
           排出時間
+        </Button>
+        <Button disabled={!R.meets.length} onClick={onMatch} title="不用等大家填：照課表找出個管、導師都沒課的節次，印給特教組">
+          印共同空堂表
         </Button>
         <Button disabled={io.ro} onClick={() => (setUn({}), ed((_, r) => r.meets.forEach((m) => !m.pin && ((m.at = ""), (m.room = "")))))}>
           清除沒固定的
@@ -620,6 +636,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
     const ppl = list.filter((o) => !only || !st.get(o.k));
     const paper = paperSet(D, R);
+    if (pr === "match") return matchHtml(D, R, matchRows(D, R, io.busyOf(D, R)), { host });
     if (pr === "qr") return qrSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { per, priv, host });
     if (pr === "parent") return parentSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
     if (pr === "paper") {
@@ -629,7 +646,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       return who.map((o) => paperHtml(D, R, o, { priv, host })).join("");
     }
     return noticesHtml(D, R, { ...no, per, host });
-  }, [pr, D, R, list, only, per, priv, host, no]);
+  }, [pr, D, R, list, only, per, priv, host, no, io]);
   useEffect(() => {
     const el = outRef.current;
     if (!pr || !el) return;
@@ -662,7 +679,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {adj && <Adjust D={D} R={R} ed={(fn) => void ed(fn)} />}
       <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} onPrint={(w) => openPr(w)} />
       <Answers D={D} R={R} ed={ed} />
-      <Plan D={D} R={R} ed={ed} />
+      <Plan D={D} R={R} ed={ed} onMatch={() => openPr("match")} />
       <Card className="no-print" title={<H n="③">通知</H>}>
         {!fixed.length ? (
           <p className="text-sm text-mute">排好時間才能印通知</p>
@@ -678,7 +695,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {pr && (
         <>
           <div className="ieppv no-print flex flex-wrap items-center gap-2">
-            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單" }[pr]}</b>
+            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表" }[pr]}</b>
             <span className="grow" />
             <Button tone="primary" onClick={() => drawQr(outRef.current).then(() => window.print())}>
               <Printer size={16} />

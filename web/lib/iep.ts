@@ -144,6 +144,8 @@ export interface IepCfg {
   req: Record<string, number>;
   admin: [string, string, number?][];
   subj: number;
+  /** 不邀請的身分（例：資源班）；個管一定邀請 */
+  skip?: string[];
 }
 
 /** 承辦挑時段的格子（iep.js pickGrid） */

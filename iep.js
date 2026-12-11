@@ -75,7 +75,9 @@ function subjOptions(D,sid){const s=stuOf(D,sid);if(!s)return [];const cls=Strin
 function derive(D,sid){const I=ensure(D),cfg=I.cfg,s=stuOf(D,sid);if(!s)return [];
   const out=new Map(),q=r=>cfg.req[r]?1:0;
   // 同一個人身兼好幾個身分（例：個管也教他國文、組長也是資源班老師）只列一次，身分合併；有一個身分是必要就算必要
-  const add=(k,role,req)=>{if(!k)return;const o=out.get(k);
+  // cfg.skip：這些身分不邀請（例：板橋只要個管＋導師，不要資源班老師）；個管一定要在
+  const skip=Array.isArray(cfg.skip)?cfg.skip.filter(r=>r!=='個管'):[];
+  const add=(k,role,req)=>{if(!k||skip.includes(role))return;const o=out.get(k);
     if(o){if(!o[1].split('、').includes(role))o[1]+='、'+role;o[2]=o[2]||(req?1:0);}else out.set(k,[k,role,req?1:0]);};
   if(s.caseMgr)add(tKey(D,s.caseMgr),'個管',q('個管'));
   const hr=D.classHead[String(s.cls)];if(hr)add(tKey(D,hr),'導師',q('導師'));
@@ -115,7 +117,9 @@ function delMeet(R,id){R.meets=R.meets.filter(m=>m.id!==id);
    時段的代號：「日期|節次id」或「日期|HH:MM-HH:MM」（自訂時間，例：放學後） */
 const key=(d,p)=>d+'|'+p;
 function splitKey(k){const i=String(k).indexOf('|');return [String(k).slice(0,i),String(k).slice(i+1)];}
-function keysOf(R){return R.slots.map(x=>key(x[0],x[1]));}
+// 已經建立的調查也不問國定假日（TW_HOLIDAYS 在下面）：時段清單照存，讀的時候跳過
+let TWH=null;const twHol=()=>TWH||(TWH=core().noClassSet?core().noClassSet(TW_HOLIDAYS):new Set());
+function keysOf(R){const h=twHol();return R.slots.filter(x=>!h.has(String(x[0]))).map(x=>key(x[0],x[1]));}
 function parseDate(s){const m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;}
 function fmtDate(s){const d=parseDate(s);return d?(d.getMonth()+1)+'/'+d.getDate()+'（'+DAYW[d.getDay()]+'）':String(s||'');}
 function slotInfo(D,k){const [date,p]=splitKey(k),d=parseDate(date),wd=d?d.getDay():-1,w=wd>=1&&wd<=5?wd-1:-1;
@@ -192,7 +196,9 @@ function subjHint(sj,lists){const s=subjNorm(sj);if(!s)return '';lists=lists||hi
 // 原班課表的一格（星期 w、節次 pid）：用 core.js 的 ttCellAt（處理課表讀進來時的節次對應）；沒有這個函式或沒有資料回傳 null
 function ttCell(D,cls,w,pid){const C=core();if(typeof C.ttCellAt!=='function'||!(w>=0&&w<=4))return null;try{const x=C.ttCellAt(D,String(cls),w+'-'+pid);return x&&x.s?x:null;}catch(e){return null;}}
 // 候選時段的底：日期區間的星期一到五，扣掉放假日（D.settings.noClass）× 勾的節次（照作息順序）
-function baseKeys(D,d1,d2,ps){const C=core(),hol=C.noClassSet?C.noClassSet((D.settings||{}).noClass,d1,d2):new Set(),pids=D.periods.filter(p=>(ps||[]).includes(p.id)).map(p=>p.id);
+// 國定假日（遇週末的補假已換到平日；學校沒在「放假日」登錄也會扣掉）：115 學年。2025 年起教師節、光復節、行憲紀念日恢復放假
+const TW_HOLIDAYS=['2026-09-25','2026-09-28','2026-10-09','2026-10-26','2026-12-25','2027-01-01','2027-02-05~2027-02-10','2027-03-01'];
+function baseKeys(D,d1,d2,ps){const C=core(),hol=C.noClassSet?C.noClassSet(((D.settings||{}).noClass||[]).concat(TW_HOLIDAYS),d1,d2):new Set(),pids=D.periods.filter(p=>(ps||[]).includes(p.id)).map(p=>p.id);
   return dateRange(d1,d2,[1,2,3,4,5]).filter(d=>!hol.has(d)).flatMap(d=>pids.map(p=>key(d,p)));}
 // 這次調查的承辦老師（要扣掉他忙的節次）：老師開的就是他；特教組開的、學生都同一位個管時是那位個管
 function hostsOf(D,R,sids){const h=hostId(D,R);if(h)return [h];const ids=sids||(R?R.meets.map(m=>m.s):[]);
@@ -432,7 +438,8 @@ const HASH_RE=/^[0-9a-f]{64}$/;
 async function tokHash(t){const b=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t)));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');}
 // 調查範圍：日期區間的週一到週五 × 勾選的節次
 function setRange(D,R,d1,d2,ps){R.d1=d1||'';R.d2=d2||'';R.ps=(ps||[]).filter(p=>D.periods.some(x=>x.id===p));
-  R.slots=genSlots(dateRange(R.d1,R.d2,[1,2,3,4,5]),R.ps);sortSlots(D,R);return R.slots.length;}
+  const C=core(),hol=C.noClassSet?C.noClassSet(((D.settings||{}).noClass||[]).concat(TW_HOLIDAYS),R.d1,R.d2):new Set();   // 扣掉放假日（學校登錄的＋國定假日）
+  R.slots=genSlots(dateRange(R.d1,R.d2,[1,2,3,4,5]).filter(d=>!hol.has(d)),R.ps);sortSlots(D,R);return R.slots.length;}
 // 連結到期：回覆期限那一天的晚上 23:59:59（本機時間）
 function expMs(R){const d=parseDate(R.due);return d?new Date(d.getFullYear(),d.getMonth(),d.getDate(),23,59,59).getTime():0;}
 // 要發連結的人：老師一定有；家長、專業人員要勾 R.par 才發

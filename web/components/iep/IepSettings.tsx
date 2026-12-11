@@ -47,6 +47,29 @@ export function IepSettings() {
           <input type="checkbox" className="size-5" disabled={lock} checked={!!c.subj} onChange={(e) => cfg((x) => void (x.subj = e.target.checked ? 1 : 0))} />
           邀請資源班科目的原班任課老師
         </label>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4">
+          <span className="text-sm text-mute">不邀請</span>
+          {["資源班", "導師", "任課"].map((role) => (
+            <label key={role} className="inline-flex min-h-10 items-center gap-1.5 text-[15px]">
+              <input
+                type="checkbox"
+                className="size-5"
+                disabled={lock}
+                checked={(c.skip || []).includes(role)}
+                onChange={(e) =>
+                  cfg((x) => {
+                    const s = new Set(x.skip || []);
+                    if (e.target.checked) s.add(role);
+                    else s.delete(role);
+                    if (s.size) x.skip = [...s];
+                    else delete x.skip;
+                  }, e.target.checked ? "之後帶入的出席名單不會有" + role + "；已建立的調查按「照名冊重新帶入」" : "已存檔")
+                }
+              />
+              {role}
+            </label>
+          ))}
+        </div>
       </Card>
 
       <Card title="每場都邀請">
