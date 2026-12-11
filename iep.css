@@ -186,3 +186,6 @@ table.iepgrid td button.bz.fz{background:var(--warn-l);color:var(--warn);font-we
 .iepcut .ntc .ct{text-align:right;font-size:11pt;font-weight:bold;margin-top:.5mm}
 .iepcut.n4 .ntc{padding:3.5mm 6mm}.iepcut.n4 .ntc p{font-size:12pt;margin:.6mm 0}.iepcut.n4 .ntc p.big{font-size:14pt;margin:1mm 0}
 .iepcut.n6 .ntc{padding:4mm 5mm}.iepcut.n6 .ntc p{font-size:12pt;margin:1mm 0;line-height:1.45}.iepcut.n6 .ntc p.big{font-size:13.5pt;margin:2mm 0}.iepcut.n6 .ntc .nt b{font-size:14pt}.iepcut.n6 .ntc .to{font-size:12.5pt}
+.iepcut .ntc.blank .ln{display:inline-block;border-bottom:1px solid #000;height:1.1em;vertical-align:-.15em}
+.iepcut .ntc.blank p.big{text-align:left}
+.iepcut.n4 .ntc .nt{padding-bottom:.6mm;margin-bottom:1.2mm}.iepcut.n4 .ntc .sg{margin-top:.5mm}

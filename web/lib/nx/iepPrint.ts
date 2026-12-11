@@ -47,8 +47,7 @@ export function slipC(D: RcData, x: SlipItem): string {
     '<p class="big"><b>' + E(IEP.fmtDate(t.date)) + "　" + E(t.custom ? "" : t.name) + (t.time ? "　" + E(t.time) : "") + "</b></p>" +
     "<p>地點：<b>" + (x.room ? E(x.room) : '<span class="ln"></span>') + "</b>，敬請" + (x.req ? "準時出席" : "撥冗參加") + "，謝謝！</p>" +
     '<p class="sg">' + E(x.host || "特教組") + " 敬上</p>" +
-    (x.cm ? '<p class="ct">如有問題請洽個管 ' + E(x.cm) + (/(老師|主任|組長)$/.test(x.cm) ? "" : " 老師") + "</p>" : "") +
-    (ph ? '<p class="ct">' + E(ph) + "</p>" : "") +
+    (x.cm || ph ? '<p class="ct">' + (x.cm ? "如有問題請洽個管 " + E(x.cm) + (/(老師|主任|組長)$/.test(x.cm) ? "" : " 老師") : "聯絡電話") + (ph ? "　" + E(ph) : "") + "</p>" : "") +
     '<span class="cut">✂</span></div>'
   );
 }
@@ -191,4 +190,21 @@ export function parentLineText(D: RcData, R: Round, o: PersonSheet, url: string,
     url,
     "有問題請聯絡個管老師" + (cm ? " " + cm : "") + "。謝謝！" + (opt.host ? "（" + opt.host + "）" : ""),
   ].join("\n");
+}
+
+/** 空白開會通知單（2026-12 板橋：老師要手寫用）：和開會通知小單同一個版面，姓名、學生、日期、時間、地點留空；一張 A4 印滿 3／4／6 份 */
+export function blankSlipsHtml(D: RcData, o: { per: Per; host: string; kind?: string }): string {
+  const ph = String(((D as unknown as { iep?: { cfg?: { phone?: string } } }).iep?.cfg?.phone || "")).trim();
+  const kind = o.kind || "IEP 會議";
+  const L = (w: string) => '<span class="ln" style="min-width:' + w + '"></span>';
+  const one =
+    '<div class="slip ntc blank"><div class="nt"><b>' + E(kind) + "通知單</b>" + (D.title ? "<span>" + E(D.title) + "</span>" : "") + "</div>" +
+    '<div class="to">親愛的 ' + L("9em") + "，您好：</div>" +
+    "<p>學生 " + L("8em") + " 的" + E(kind) + "訂於</p>" +
+    '<p class="big">' + L("2.5em") + " 月 " + L("2.5em") + " 日（" + L("1.5em") + "）　" + L("5em") + "</p>" +
+    "<p>地點：" + L("8em") + "，敬請準時出席，謝謝！</p>" +
+    '<p class="sg">' + E(o.host || "特教組") + " 敬上</p>" +
+    '<p class="ct">如有問題請洽個管 ' + L("5em") + " 老師" + (ph ? "　" + E(ph) : "") + "</p>" +
+    '<span class="cut">✂</span></div>';
+  return cut(Array.from({ length: perOf(o.per) }, (_, i) => i), o.per, () => one);
 }

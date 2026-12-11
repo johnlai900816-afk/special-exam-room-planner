@@ -10,7 +10,7 @@ import { IEP, type Round } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet } from "@/lib/nx/iepPaper";
 import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
-import { noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
+import { blankSlipsHtml, noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { LUNCH, SlotGrid, StuPicker, cutLine, md, orderPs } from "./Create";
 import { PeopleEditor } from "./PeopleEditor";
@@ -23,7 +23,7 @@ import { useIep, useIepSource } from "./useIep";
 
 const SYM: Record<string, string> = { y: "○", n: "╳", m: "△" };
 const F = "text-[13px] text-mute";
-type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match";
+type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match" | "blank";
 
 /** 一張幾份：和舊版同一個鍵（rc-iep-per），QR 小單與開會通知共用 */
 const PERKEY = "rc-iep-per";
@@ -712,6 +712,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
     const ppl = list.filter((o) => !only || !st.get(o.k));
     const paper = paperSet(D, R);
+    if (pr === "blank") return blankSlipsHtml(D, { per, host, kind: R.kind });
     if (pr === "match") return matchHtml(D, R, matchRows(D, R, io.busyOf(D, R)), { host });
     if (pr === "qr") return qrSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { per, priv, host });
     if (pr === "parent") return parentSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
@@ -767,11 +768,17 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
             </Button>
           </NoticeOpts>
         )}
+        <div className="mt-3">
+          <Button size="sm" onClick={() => openPr("blank")} title="姓名、學生、日期、地點留空，手寫用">
+            <Printer size={15} />
+            印空白通知單
+          </Button>
+        </div>
       </Card>
       {pr && (
         <>
           <div className="ieppv no-print flex flex-wrap items-center gap-2">
-            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表" }[pr]}</b>
+            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表", blank: "空白通知單" }[pr]}</b>
             <span className="grow" />
             <Button tone="primary" onClick={() => drawQr(outRef.current).then(() => window.print())}>
               <Printer size={16} />

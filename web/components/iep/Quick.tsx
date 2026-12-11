@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { toast } from "@/components/Toast";
 import { Button, Card, Input, Select, SectionTitle } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
-import { noticesHtml, type PrintOpt } from "@/lib/nx/iepPrint";
+import { blankSlipsHtml, noticesHtml, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { PeopleEditor } from "./PeopleEditor";
 import { NoticeOpts, usePer } from "./RoundPage";
@@ -70,6 +70,8 @@ function Notices({ D, R, admin }: { D: RcData; R: Round; admin: boolean }) {
   const [o, setO] = useState<Omit<PrintOpt, "host" | "per">>({ nm: "cut", priv: "full", all: false });
   const [per, setPer] = usePer();
   const fixed = R.meets.filter((m) => m.at);
+  const [blank, setBlank] = useState(false);
+  const host = IEP.hostLabel(D, R) || (admin ? "特教組" : "");
   return (
     <>
       <SectionTitle no={2} className="no-print mt-8">
@@ -85,9 +87,13 @@ function Notices({ D, R, admin }: { D: RcData; R: Round; admin: boolean }) {
                 <Printer size={16} />
                 印出
               </Button>
+              <label className="inline-flex min-h-10 items-center gap-1.5 text-sm">
+                <input type="checkbox" className="size-4" checked={blank} onChange={(e) => setBlank(e.target.checked)} />
+                印空白的（手寫用）
+              </label>
             </NoticeOpts>
           </div>
-          <div id="outArea" dangerouslySetInnerHTML={{ __html: noticesHtml(D, R, { ...o, per, host: IEP.hostLabel(D, R) || (admin ? "特教組" : "") }) }} />
+          <div id="outArea" dangerouslySetInnerHTML={{ __html: blank ? blankSlipsHtml(D, { per, host, kind: R.kind }) : noticesHtml(D, R, { ...o, per, host }) }} />
         </>
       )}
     </>
