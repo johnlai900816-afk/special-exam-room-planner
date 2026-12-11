@@ -23,7 +23,12 @@ export interface Draft {
   due: string;
   kind: string;
   pick: string[];
+  force: string[];
 }
+/** 中午的自訂時段 */
+export const LUNCH = "12:30-13:00";
+/** 勾選的節次照作息排好，自訂時段（中午）放後面（iep.js 會照時間排） */
+export const orderPs = (D: RcData, ps: string[]) => D.periods.map((x) => x.id).filter((x) => ps.includes(x)).concat(ps.filter((x) => !D.periods.some((p) => p.id === x)));
 /** 回覆期限預設 5 天後；調查的日期從期限之後的第一個上課日開始，共兩週 */
 export function newDraft(D: RcData, now = new Date()): Draft {
   const due = new Date(now);
@@ -33,7 +38,7 @@ export function newDraft(D: RcData, now = new Date()): Draft {
   while (a.getDay() === 0 || a.getDay() === 6) a.setDate(a.getDate() + 1);
   const b = new Date(a);
   b.setDate(b.getDate() + 13);
-  return { sids: [], d1: ymdOf(a), d2: ymdOf(b), ps: D.periods.filter((p) => !p.extra).map((p) => p.id), due: ymdOf(due), kind: IEP.KINDS[0], pick: [] };
+  return { sids: [], d1: ymdOf(a), d2: ymdOf(b), ps: D.periods.filter((p) => !p.extra).map((p) => p.id), due: ymdOf(due), kind: IEP.KINDS[0], pick: [], force: [] };
 }
 
 /** 承辦有課的節次拿掉幾節的說明 */
@@ -44,7 +49,7 @@ export function cutLine(D: RcData, me: string, hs: string[], cut: number, kept: 
 }
 
 /** 承辦挑時段的格子（舊版 gridHtml） */
-export function SlotGrid({ G, onPick, ro }: { G: PickGrid; onPick(k: string): void; ro?: boolean }) {
+export function SlotGrid({ G, onPick, onForce, ro }: { G: PickGrid; onPick(k: string): void; onForce?(k: string): void; ro?: boolean }) {
   if (!G.rows.length) return <p className="text-sm text-mute">日期或節次還沒選</p>;
   return (
     <>
@@ -71,8 +76,15 @@ export function SlotGrid({ G, onPick, ro }: { G: PickGrid; onPick(k: string): vo
                   ) : (
                     <td key={c.k}>
                       {c.busy ? (
-                        <button type="button" className="bz" disabled title={c.why}>
-                          有課
+                        <button
+                          type="button"
+                          className={cx("bz", c.forced && "fz")}
+                          disabled={ro || !onForce}
+                          aria-pressed={!!c.forced}
+                          title={c.why + (onForce ? (c.forced ? "（已點開，照樣問；再點一下取消）" : "（點一下：這節照樣問）") : "")}
+                          onClick={() => onForce?.(c.k)}
+                        >
+                          {c.forced ? "要問" : "有課"}
                         </button>
                       ) : (
                         <button
@@ -106,7 +118,7 @@ export function SlotGrid({ G, onPick, ro }: { G: PickGrid; onPick(k: string): vo
           </>
         )}
         <i className="lg bz" />
-        你有課
+        有課（點一下可以照樣問）
       </p>
     </>
   );
@@ -180,9 +192,9 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
       const b = IEP.tBusy(D, t, keys, io.ctx);
       for (const k in b) if (!busy[k]) busy[k] = b[k];
     });
-    return { keys, hs, busy, G: IEP.pickGrid(D, { keys, sids: N.sids, busy, pick: N.pick }) };
+    return { keys, hs, busy, G: IEP.pickGrid(D, { keys, sids: N.sids, busy, pick: N.pick, force: N.force }) };
   }, [D, N, io.tid, io.ctx]);
-  const cut = Object.keys(busy).length;
+  const cut = Object.keys(busy).filter((k) => !N.force.includes(k)).length;
   const kept = keys.length - cut;
   const np = N.pick.filter((k) => !busy[k]).length;
   const set = (o: Partial<Draft>) => setN({ ...N, ...o });
@@ -204,6 +216,7 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
         R.d2 = N.d2;
         R.ps = N.ps.slice();
         R.pick = N.pick.slice();
+        if (N.force.length) R.force = N.force.slice();
         // 新版：出席的老師登入就在「填空堂」看得到（不用 QR）
         R.inv = 1;
         r = io.rebuild(d, R);
@@ -241,12 +254,16 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
                   checked={N.ps.includes(p.id)}
                   onChange={(e) => {
                     const ps = N.ps.filter((x) => x !== p.id).concat(e.target.checked ? [p.id] : []);
-                    set({ ps: D.periods.map((x) => x.id).filter((x) => ps.includes(x)), pick: [] });
+                    set({ ps: orderPs(D, ps), pick: [], force: [] });
                   }}
                 />
                 {p.name}
               </label>
             ))}
+            <label className="inline-flex min-h-10 items-center gap-1.5 text-sm">
+              <input type="checkbox" className="size-4" checked={N.ps.includes(LUNCH)} onChange={(e) => set({ ps: orderPs(D, N.ps.filter((x) => x !== LUNCH).concat(e.target.checked ? [LUNCH] : [])), pick: [], force: [] })} />
+              中午 12:30–13:00
+            </label>
           </div>
           <span className={F}>回覆期限</span>
           <Input type="date" aria-label="回覆期限" value={N.due} onChange={(e) => set({ due: e.target.value })} />
@@ -283,7 +300,7 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
           )}
           <span className="text-sm text-mute">{np ? "只問勾的 " + np + " 節" : "沒勾：" + kept + " 節都問"}</span>
         </div>
-        <SlotGrid G={G} onPick={(k) => set({ pick: N.pick.includes(k) ? N.pick.filter((x) => x !== k) : [...N.pick, k] })} />
+        <SlotGrid G={G} onPick={(k) => set({ pick: N.pick.includes(k) ? N.pick.filter((x) => x !== k) : [...N.pick, k] })} onForce={(k) => set({ force: N.force.includes(k) ? N.force.filter((x) => x !== k) : [...N.force, k] })} />
       </Card>
       {!online && <p className="text-sm text-mute">線上連結要登入新版（不是範例資料）；沒有也可以建立，出席的老師在「填空堂」回覆，或印紙本時段表。</p>}
       <div className="flex justify-end gap-2">

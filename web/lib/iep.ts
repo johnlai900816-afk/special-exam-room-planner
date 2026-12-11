@@ -49,6 +49,8 @@ export interface Round {
   pubAt?: number;
   /** 承辦挑的時段（有勾就只問這些） */
   pick?: string[];
+  /** 承辦有課、但點開照樣問的時段（例：輔導團時間拿來開會） */
+  force?: string[];
   /** 承辦有課的節次也問 */
   inclBusy?: number;
   [k: string]: unknown;
@@ -156,6 +158,8 @@ export interface PickCell {
   subj: string;
   tint: "" | "avoid" | "prefer";
   on: boolean;
+  /** 有課但承辦點開了，照樣問 */
+  forced?: boolean;
 }
 export interface PickGrid {
   cols: { p: string; name: string; time: string; st: string }[];
@@ -263,7 +267,7 @@ export interface IepApi {
   hostsOf(D: RcData, R: Partial<Round> | null, sids?: string[]): string[];
   /** 一位老師在這些時段為什麼不行（只在 app 裡看，不放進公開資料） */
   tBusy(D: RcData, tid: string, keys: string[], ctx?: unknown, except?: Round): Record<string, string>;
-  pickGrid(D: RcData, o: { keys: string[]; sids: string[]; busy?: Record<string, string>; pick?: string[] }): PickGrid;
+  pickGrid(D: RcData, o: { keys: string[]; sids: string[]; busy?: Record<string, string>; pick?: string[]; force?: string[] }): PickGrid;
   suggestPick(G: PickGrid): string[];
   /** 照日期、節次、承辦忙碌、勾選重算 R.slots（與每場的 m.sl） */
   buildSlots(D: RcData, R: Round, ctx?: unknown): BuildRes;

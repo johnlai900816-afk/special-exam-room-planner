@@ -12,7 +12,7 @@ import { paperSet } from "@/lib/nx/iepPaper";
 import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
 import { noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
-import { SlotGrid, StuPicker, cutLine, md } from "./Create";
+import { LUNCH, SlotGrid, StuPicker, cutLine, md, orderPs } from "./Create";
 import { PeopleEditor } from "./PeopleEditor";
 import { PRIV_OPTS, Publish, type Priv } from "./Publish";
 import { drawQr } from "./QrSlips";
@@ -75,7 +75,7 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
       });
     return { base: base.length, cut: Object.keys(why).length, kept: R.slots.length, why, hosts };
   }, [io.ctx, D, R]);
-  const G = useMemo(() => IEP.pickGrid(D, { keys: IEP.baseKeys(D, R.d1 || "", R.d2 || "", ps), sids: R.meets.map((m) => m.s), busy: R.inclBusy ? {} : r.why, pick: R.pick || [] }), [D, R, ps, r]);
+  const G = useMemo(() => IEP.pickGrid(D, { keys: IEP.baseKeys(D, R.d1 || "", R.d2 || "", ps), sids: R.meets.map((m) => m.s), busy: R.inclBusy ? {} : r.why, pick: R.pick || [], force: R.force || [] }), [D, R, ps, r]);
   const reb = (fn: (d: RcData, r: Round) => void | false) =>
     ed((d, rr) => {
       if (fn(d, rr) === false) return false;
@@ -95,6 +95,28 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
             }
           >
             全部照名冊重新帶入
+          </Button>
+          <Button
+            size="sm"
+            className="ml-2"
+            disabled={ro || !R.meets.length}
+            onClick={() =>
+              ed((d, rr) => {
+                const req = IEP.ensure(d).cfg.req["家長"] ? 1 : 0;
+                let n = 0;
+                rr.meets.forEach((m) => {
+                  if (m.p.some((x) => x[1].split("、").includes("家長"))) return;
+                  const st = IEP.stuOf(d, m.s);
+                  if (!st) return;
+                  IEP.addOther(d, rr, m, st.name + "家長", "家長", req);
+                  n++;
+                });
+                if (!n) return false;
+                rr.par = 1;
+              })
+            }
+          >
+            每位學生加家長
           </Button>
         </div>
         <div className="grid max-w-[720px] grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_1fr]">
@@ -155,7 +177,7 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
                     onChange={() =>
                       reb((d, rr) => {
                         const n = on ? (rr.ps || []).filter((y) => y !== p.id) : [...(rr.ps || []), p.id];
-                        rr.ps = d.periods.map((y) => y.id).filter((y) => n.includes(y));
+                        rr.ps = orderPs(d, n);
                       })
                     }
                   />
@@ -163,6 +185,16 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
                 </label>
               );
             })}
+            <label className="inline-flex min-h-10 items-center gap-1.5 text-sm">
+              <input
+                type="checkbox"
+                className="size-4"
+                disabled={ro}
+                checked={ps.includes(LUNCH)}
+                onChange={(e) => reb((d, rr) => void (rr.ps = orderPs(d, (rr.ps || []).filter((y) => y !== LUNCH).concat(e.target.checked ? [LUNCH] : []))))}
+              />
+              中午 12:30–13:00
+            </label>
           </div>
         </div>
         <details className="mt-3">
@@ -230,6 +262,13 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
             reb((_, rr) => {
               const p = Array.isArray(rr.pick) ? rr.pick : [];
               rr.pick = p.includes(k) ? p.filter((y) => y !== k) : [...p, k];
+            })
+          }
+          onForce={(k) =>
+            reb((_, rr) => {
+              const f = Array.isArray(rr.force) ? rr.force : [];
+              rr.force = f.includes(k) ? f.filter((y) => y !== k) : [...f, k];
+              if (!rr.force.length) delete rr.force;
             })
           }
         />
@@ -364,7 +403,7 @@ function Answers({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Roun
       )}
       <details open={paperSet(D, R).size > 0}>
         <summary className="cursor-pointer text-sm text-blue">手動登錄（紙本、電話）</summary>
-        <p className="ieplegend">點格子：○ 可 → ╳ 不可 → △ 不確定 → 空白。「課」＝查到有課、沒回覆</p>
+        <p className="ieplegend">點格子：○ 可 → ╳ 不可 → △ 不確定 → 空白。「課」＝查到有課（不排課、上課）、還沒回覆；沒有格子＝這一節不用問他（個管有課，一開始就拿掉了）</p>
         <div className="overflow-x-auto">
           <table className="iepans">
             <thead>

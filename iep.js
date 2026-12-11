@@ -198,7 +198,11 @@ function ttCell(D,cls,w,pid){const C=core();if(typeof C.ttCellAt!=='function'||!
 // 候選時段的底：日期區間的星期一到五，扣掉放假日（D.settings.noClass）× 勾的節次（照作息順序）
 // 國定假日（遇週末的補假已換到平日；學校沒在「放假日」登錄也會扣掉）：115 學年。2025 年起教師節、光復節、行憲紀念日恢復放假
 const TW_HOLIDAYS=['2026-09-25','2026-09-28','2026-10-09','2026-10-26','2026-12-25','2027-01-01','2027-02-05~2027-02-10','2027-03-01'];
-function baseKeys(D,d1,d2,ps){const C=core(),hol=C.noClassSet?C.noClassSet(((D.settings||{}).noClass||[]).concat(TW_HOLIDAYS),d1,d2):new Set(),pids=D.periods.filter(p=>(ps||[]).includes(p.id)).map(p=>p.id);
+const TM_RE=/^\d{1,2}:\d{2}\s*[-~～－]\s*\d{1,2}:\d{2}$/;
+// 勾的節次照作息順序；自訂時間（例：中午 12:30-13:00）也可以，照時間插進去
+function pidsOf(D,ps){const reg=D.periods.filter(p=>(ps||[]).includes(p.id)).map(p=>({id:p.id,st:pad(p.start)})),cus=(ps||[]).filter(p=>TM_RE.test(String(p))).map(p=>({id:String(p),st:pad(String(p).split(/[-~～－]/)[0].trim())}));
+  return reg.concat(cus).sort((a,b)=>a.st.localeCompare(b.st)).map(x=>x.id);}
+function baseKeys(D,d1,d2,ps){const C=core(),hol=C.noClassSet?C.noClassSet(((D.settings||{}).noClass||[]).concat(TW_HOLIDAYS),d1,d2):new Set(),pids=pidsOf(D,ps);
   return dateRange(d1,d2,[1,2,3,4,5]).filter(d=>!hol.has(d)).flatMap(d=>pids.map(p=>key(d,p)));}
 // 這次調查的承辦老師（要扣掉他忙的節次）：老師開的就是他；特教組開的、學生都同一位個管時是那位個管
 function hostsOf(D,R,sids){const h=hostId(D,R);if(h)return [h];const ids=sids||(R?R.meets.map(m=>m.s):[]);
@@ -211,7 +215,7 @@ function tBusy(D,tid,keys,ctx,except){const t=D.teachers.find(x=>x.id===tid),out
     inf.forEach(f=>{if(!out[f.k]&&overlap(f,f2))out[f.k]='已排 IEP（'+stuLabel(stuOf(D,m.s))+'）';});});});
   return out;}
 // 承辦挑時段的格子：每一格是這些學生原班在上什麼（多位學生取最多的）、承辦忙不忙、主科（avoid）或適合開會（prefer）
-function pickGrid(D,o){const keys=o.keys||[],busy=o.busy||{},pick=new Set(o.pick||[]),L=hintLists(D),S=(o.sids||[]).map(id=>stuOf(D,id)).filter(Boolean);
+function pickGrid(D,o){const keys=o.keys||[],busy=o.busy||{},pick=new Set(o.pick||[]),force=new Set(o.force||[]),L=hintLists(D),S=(o.sids||[]).map(id=>stuOf(D,id)).filter(Boolean);
   const inf=keys.map(k=>slotInfo(D,k)),dates=[...new Set(inf.map(f=>f.date))].sort(),cols=[];
   inf.forEach(f=>{if(!cols.some(c=>c.p===f.p))cols.push({p:f.p,name:f.name,time:f.time,st:f.st});});cols.sort((a,b)=>a.st.localeCompare(b.st));
   const by=new Map(inf.map(f=>[f.k,f]));let hasTT=false;
@@ -219,17 +223,18 @@ function pickGrid(D,o){const keys=o.keys||[],busy=o.busy||{},pick=new Set(o.pick
     const subs=S.map(s=>ttCell(D,s.cls,f.w,c.p)).filter(Boolean).map(x=>subjNorm(x.s));if(subs.length)hasTT=true;
     const cnt={};subs.forEach(x=>{cnt[x]=(cnt[x]||0)+1;});const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
     const hs=subs.map(x=>subjHint(x,L)),tint=hs.includes('avoid')?'avoid':subs.length&&hs.every(x=>x==='prefer')?'prefer':'';
-    return {k,busy:!!busy[k],why:busy[k]||'',subj:S.length===1||subs.length?top:'',tint,on:pick.has(k)};})}));
+    return {k,busy:!!busy[k],forced:force.has(k),why:busy[k]||'',subj:S.length===1||subs.length?top:'',tint,on:pick.has(k)};})}));
   return {cols,rows,hasTT};}
 // 「勾選建議時段」：承辦有空、學生在上綜合、彈性、社團…的節次
 function suggestPick(G){const out=[];G.rows.forEach(r=>r.cells.forEach(c=>{if(c&&!c.busy&&c.tint==='prefer')out.push(c.k);}));return out;}
 // 照日期、節次、承辦忙碌、勾選重算 R.slots（與每場的 m.sl）；回傳 {base 原本幾節, cut 拿掉幾節, kept 剩幾節, why 拿掉的原因, hosts}
 function buildSlots(D,R,ctx){ctx=ctx||ctxOf(D);const base=baseKeys(D,R.d1,R.d2,R.ps||[]),hs=hostsOf(D,R),hb={};
   if(!R.inclBusy)hs.forEach(t=>{const b=tBusy(D,t,base,ctx,R);for(const k in b)if(!hb[k])hb[k]=b[k];});
-  let keys=base.filter(k=>!hb[k]);const pick=Array.isArray(R.pick)?R.pick.filter(k=>keys.includes(k)):[];if(pick.length)keys=keys.filter(k=>pick.includes(k));
+  const force=new Set(Array.isArray(R.force)?R.force:[]);   // 承辦自己點開的有課節次（例：輔導團時間拿來開會）
+  let keys=base.filter(k=>!hb[k]||force.has(k));const pick=Array.isArray(R.pick)?R.pick.filter(k=>keys.includes(k)):[];if(pick.length)keys=keys.filter(k=>pick.includes(k));
   R.slots=keys.map(splitKey);
   R.meets.forEach(m=>{delete m.sl;const cm=(stuOf(D,m.s)||{}).caseMgr;if(R.inclBusy||!cm||hs.includes(cm)||!D.teachers.some(t=>t.id===cm))return;
-    const b=tBusy(D,cm,keys,ctx,R),sl=keys.filter(k=>!b[k]);if(sl.length&&sl.length<keys.length)m.sl=sl;});
+    const b=tBusy(D,cm,keys,ctx,R),sl=keys.filter(k=>!b[k]||force.has(k));if(sl.length&&sl.length<keys.length)m.sl=sl;});
   return {base:base.length,cut:Object.keys(hb).length,kept:keys.length,why:hb,hosts:hs};}
 /* ───── 回覆 ───── */
 function record(R,k,sk,v){if(!k||!sk)return;if(v==='y'||v==='n'||v==='m'){(R.ans[k]=R.ans[k]||{})[sk]=v;}
@@ -437,7 +442,7 @@ const HASH_RE=/^[0-9a-f]{64}$/;
 // 雲端文件名稱用鑰匙的 SHA-256，不直接用鑰匙：資料庫被看到也拿不到能用的連結（Function 端算法相同）
 async function tokHash(t){const b=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t)));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');}
 // 調查範圍：日期區間的週一到週五 × 勾選的節次
-function setRange(D,R,d1,d2,ps){R.d1=d1||'';R.d2=d2||'';R.ps=(ps||[]).filter(p=>D.periods.some(x=>x.id===p));
+function setRange(D,R,d1,d2,ps){R.d1=d1||'';R.d2=d2||'';R.ps=(ps||[]).filter(p=>D.periods.some(x=>x.id===p)||TM_RE.test(String(p)));
   const C=core(),hol=C.noClassSet?C.noClassSet(((D.settings||{}).noClass||[]).concat(TW_HOLIDAYS),R.d1,R.d2):new Set();   // 扣掉放假日（學校登錄的＋國定假日）
   R.slots=genSlots(dateRange(R.d1,R.d2,[1,2,3,4,5]).filter(d=>!hol.has(d)),R.ps);sortSlots(D,R);return R.slots.length;}
 // 連結到期：回覆期限那一天的晚上 23:59:59（本機時間）

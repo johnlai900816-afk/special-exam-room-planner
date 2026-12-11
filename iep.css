@@ -170,3 +170,8 @@ table.tp-off td button.on{background:var(--bad-l);color:var(--bad);border-color:
 .iepcut.n2 .slip{height:138mm}.iepcut.n2 .slip:nth-child(2){border-bottom:0}.iepcut.n2 .slip:nth-child(2) .cut{display:none}
 .iepcut .slip.par p{margin:1.2mm 0;font-size:12.5pt}.iepcut .slip.par .sg{text-align:right}
 .iepcut.n2 .iepqr{width:52mm;height:52mm}.iepcut.n2 .slip{font-size:12.5pt;padding:7mm 7mm}.iepcut.n2 .hd b{font-size:15pt}.iepcut.n2 .to{font-size:14pt}
+/* 2026-12：有課的格子可以點開照樣問；紙本上不用填的格子寫清楚 */
+table.iepgrid td button.bz:not(:disabled){cursor:pointer}
+table.iepgrid td button.bz.fz{background:var(--warn-l);color:var(--warn);font-weight:700;border-color:var(--warn)}
+.pg.iepA4 td.x{background:repeating-linear-gradient(135deg,#fff 0 4px,#bbb 4px 6px);vertical-align:middle;text-align:center}
+.pg.iepA4 td.x::after{content:"不用填";font-size:9pt;color:#555;background:#fff;padding:0 2px}
