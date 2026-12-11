@@ -8,6 +8,7 @@ import { toast } from "@/components/Toast";
 import { Badge, Button, Card, Input, Select, cx } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
+import { paperSet } from "@/lib/nx/iepPaper";
 import { noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { SlotGrid, StuPicker, cutLine, md } from "./Create";
@@ -348,7 +349,7 @@ function Answers({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Roun
           ))}
         </ul>
       )}
-      <details>
+      <details open={paperSet(D, R).size > 0}>
         <summary className="cursor-pointer text-sm text-blue">手動登錄（紙本、電話）</summary>
         <p className="ieplegend">點格子：○ 可 → ╳ 不可 → △ 不確定 → 空白。「課」＝查到有課、沒回覆</p>
         <div className="overflow-x-auto">
@@ -618,9 +619,15 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     if (!pr) return "";
     const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
     const ppl = list.filter((o) => !only || !st.get(o.k));
-    if (pr === "qr") return qrSlipsHtml(D, R, ppl, (pk) => urlOf(R, pk), { per, priv, host });
-    if (pr === "parent") return parentSlipsHtml(D, R, ppl, (pk) => urlOf(R, pk), { priv, host });
-    if (pr === "paper") return ppl.map((o) => paperHtml(D, R, o, { priv, host })).join("");
+    const paper = paperSet(D, R);
+    if (pr === "qr") return qrSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { per, priv, host });
+    if (pr === "parent") return parentSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
+    if (pr === "paper") {
+      // 有人選了紙本：只印那些人（家長沒發連結的也算）；沒人選：照舊每個人都印
+      const all = IEP.consolidate(D, R, { all: true }).filter((o) => !only || !st.get(o.k));
+      const who = paper.size ? all.filter((o) => paper.has(o.k)) : ppl;
+      return who.map((o) => paperHtml(D, R, o, { priv, host })).join("");
+    }
     return noticesHtml(D, R, { ...no, per, host });
   }, [pr, D, R, list, only, per, priv, host, no]);
   useEffect(() => {

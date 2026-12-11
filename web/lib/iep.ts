@@ -43,6 +43,8 @@ export interface Round {
   meets: Meet[];
   web?: Record<string, { at: number; note: string }>;
   tokH?: Record<string, string>;
+  /** 要紙本、不要 QR 的人（出席者代號）：印 QR 小單時跳過，印紙本時段表只印這些人（2026-12 板橋） */
+  paper?: string[];
   pub?: string[];
   pubAt?: number;
   /** 承辦挑的時段（有勾就只問這些） */

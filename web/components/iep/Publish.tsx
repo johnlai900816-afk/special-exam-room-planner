@@ -8,6 +8,7 @@ import { failText, toast } from "@/components/Toast";
 import { Badge, Button, Card, Note, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { closeOnline, publish, regen, urlOf } from "@/lib/nx/iepOnline";
+import { paperSet, togglePaper } from "@/lib/nx/iepPaper";
 import { isParent, parentLineText, type Per } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { useDrawQr } from "./QrSlips";
@@ -46,6 +47,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   const teachers = list.filter((o) => o.k.startsWith("t:"));
   const inv = Object.values(x.data.records.iepInvite).filter((v) => v.roundId === R.id);
   const qrRef = useDrawQr(qr);
+  const paper = paperSet(D, R);
 
   const run = async (f: () => Promise<void>) => {
     setBusyBtn(true);
@@ -128,6 +130,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                 <Button tone="primary" onClick={() => onPrint("qr")}>
                   印 QR 小單
                 </Button>
+                {paper.size > 0 && <Button onClick={() => onPrint("paper")}>印紙本（{paper.size} 位）</Button>}
                 <Select aria-label="一張幾份" value={String(per)} onChange={(e) => setPer(+e.target.value as Per)}>
                   <option value="3">一張 3 份</option>
                   <option value="4">一張 4 份</option>
@@ -204,6 +207,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                 <th className="px-2 py-2 font-normal">姓名</th>
                 <th className="px-2 py-2 font-normal">學生</th>
                 <th className="px-2 py-2 font-normal">狀態</th>
+                <th className="px-2 py-2 font-normal">方式</th>
                 <th />
               </tr>
             </thead>
@@ -218,6 +222,18 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                     </td>
                     <td className="px-2 py-2 text-mute">{o.meets.map((m) => IEP.stuShow(m.s, "cls")).join("、")}</td>
                     <td className="px-2 py-2">{st.get(o.k) ? <Badge tone="ok">已填</Badge> : "未填"}</td>
+                    <td className="px-2 py-2">
+                      <button
+                        type="button"
+                        disabled={ro}
+                        aria-pressed={paper.has(o.k)}
+                        aria-label={o.name + " 要紙本"}
+                        className={"min-h-9 rounded-full border px-3 text-[13px] " + (paper.has(o.k) ? "border-ink bg-ink text-on-ink" : "border-line2 bg-card text-ink2")}
+                        onClick={() => void onEdit((_, r) => togglePaper(r, o.k))}
+                      >
+                        {paper.has(o.k) ? "紙本" : "QR"}
+                      </button>
+                    </td>
                     <td className="px-2 py-2 whitespace-nowrap">
                       {url ? (
                         <>
@@ -269,7 +285,7 @@ function FragmentRow({ children, open, url }: { children: ReactNode; open: boole
       <tr className="border-b border-line">{children}</tr>
       {open && (
         <tr>
-          <td colSpan={4}>
+          <td colSpan={5}>
             <div className="iepqr big" data-t={url} />
           </td>
         </tr>
