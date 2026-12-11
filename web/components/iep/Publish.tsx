@@ -179,7 +179,34 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
             </div>
           </details>
         )}
-        {ok && pub > 0 && <ParentPanel D={D} R={R} priv={priv} onPrint={() => onPrint("parent")} />}
+        {ok && pub > 0 && (
+          <ParentPanel
+            D={D}
+            R={R}
+            priv={priv}
+            busy={busyBtn}
+            onPrint={() => onPrint("parent")}
+            onAdd={() =>
+              run(async () => {
+                let added = 0,
+                  n = 0;
+                await onEdit(async (d, r) => {
+                  const req = IEP.ensure(d).cfg.req["家長"] ? 1 : 0;
+                  r.meets.forEach((m) => {
+                    if (m.p.some((y) => y[1].split("、").includes("家長"))) return;
+                    const st = IEP.stuOf(d, m.s);
+                    if (!st) return;
+                    IEP.addOther(d, r, m, st.name + "家長", "家長", req);
+                    added++;
+                  });
+                  r.par = 1;
+                  n = await publish(x.scope, d, r);
+                });
+                toast("已加 " + added + " 位家長、發布 " + n + " 份連結");
+              })
+            }
+          />
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -295,7 +322,8 @@ function FragmentRow({ children, open, url }: { children: ReactNode; open: boole
 }
 
 /** 家長：學校自己選「印通知單」或「傳 LINE 訊息」（2026-12 板橋）。要先在「線上頁與家長」勾「家長、專業人員也發連結」並更新線上內容 */
-function ParentPanel({ D, R, priv, onPrint }: { D: RcData; R: Round; priv: Priv; onPrint(): void }) {
+function ParentPanel({ D, R, priv, busy, onPrint, onAdd }: { D: RcData; R: Round; priv: Priv; busy: boolean; onPrint(): void; onAdd(): void }) {
+  const noParent = !R.meets.some((m) => m.p.some((y) => y[1].split("、").includes("家長")));
   const [mode, setMode] = useState<"" | "line">("");
   const host = IEP.hostLabel(D, R) || "";
   const parents = IEP.webPeople(D, R).filter(isParent);
@@ -305,10 +333,10 @@ function ParentPanel({ D, R, priv, onPrint }: { D: RcData; R: Round; priv: Priv;
     <div className="rounded-xl border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-[15px]">家長</b>
-        {!R.par ? (
-          <span className="text-sm text-mute">先在「線上頁與家長」勾「家長、專業人員也發連結」，再按「更新線上內容」</span>
-        ) : !withUrl.length ? (
-          <span className="text-sm text-mute">{parents.length ? "家長的連結在別台電腦，請按「更新線上內容」" : "這次調查沒有家長"}</span>
+        {noParent || !R.par || !withUrl.length ? (
+          <Button size="sm" disabled={busy} onClick={onAdd}>
+            {noParent ? "每位學生加家長並產生連結" : "產生家長的連結"}
+          </Button>
         ) : (
           <>
             <span className="text-sm text-mute">{withUrl.length} 位</span>
