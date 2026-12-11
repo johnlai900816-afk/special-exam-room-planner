@@ -234,7 +234,8 @@ function buildSlots(D,R,ctx){ctx=ctx||ctxOf(D);const base=baseKeys(D,R.d1,R.d2,R
   let keys=base.filter(k=>!hb[k]||force.has(k));const pick=Array.isArray(R.pick)?R.pick.filter(k=>keys.includes(k)):[];if(pick.length)keys=keys.filter(k=>pick.includes(k));
   R.slots=keys.map(splitKey);
   R.meets.forEach(m=>{delete m.sl;const cm=(stuOf(D,m.s)||{}).caseMgr;if(R.inclBusy||!cm||hs.includes(cm)||!D.teachers.some(t=>t.id===cm))return;
-    const b=tBusy(D,cm,keys,ctx,R),sl=keys.filter(k=>!b[k]||force.has(k));if(sl.length&&sl.length<keys.length)m.sl=sl;});
+    const ft=new Set(((R.forceT&&typeof R.forceT==='object'&&R.forceT[cm])||[]));   // 這位個管自己點開的有課節次
+    const b=tBusy(D,cm,keys,ctx,R),sl=keys.filter(k=>!b[k]||force.has(k)||ft.has(k));if(sl.length&&sl.length<keys.length)m.sl=sl;});
   return {base:base.length,cut:Object.keys(hb).length,kept:keys.length,why:hb,hosts:hs};}
 /* ───── 回覆 ───── */
 function record(R,k,sk,v){if(!k||!sk)return;if(v==='y'||v==='n'||v==='m'){(R.ans[k]=R.ans[k]||{})[sk]=v;}

@@ -55,3 +55,35 @@ describe("中午時段", () => {
     expect(IEP.keysOf(R)).toContain("2026-12-16|12:30-13:00");
   });
 });
+
+describe("特教組開的調查（個管不同）：點開某位個管的有課節次", () => {
+  it("只對那位個管的會議有效", () => {
+    const D = CORE.defaultData() as RcData;
+    const p1 = D.periods.filter((p) => !p.extra)[0].id;
+    const cms = [...new Set(D.students.map((s) => s.caseMgr).filter(Boolean))] as string[];
+    if (cms.length < 2) return;
+    const [a, b] = cms;
+    [a, b].forEach((tid) => {
+      const t = D.teachers.find((x) => x.id === tid)!;
+      t.off = [...(t.off || []), "2-" + p1];
+    });
+    const sa = D.students.find((s) => s.caseMgr === a)!.id,
+      sb = D.students.find((s) => s.caseMgr === b)!.id;
+    const R = IEP.newRoundAs(D, "", { name: "特教組", stu: [sa, sb] }) as Round;
+    R.d1 = "2026-12-16";
+    R.d2 = "2026-12-18";
+    R.ps = [p1];
+    const k = "2026-12-16|" + p1;
+    IEP.buildSlots(D, R);
+    const ma = R.meets.find((m) => m.s === sa)!,
+      mb = R.meets.find((m) => m.s === sb)!;
+    expect(ma.sl || []).not.toContain(k);
+    R.forceT = { [a]: [k] };
+    IEP.buildSlots(D, R);
+    const ma2 = R.meets.find((m) => m.s === sa)!,
+      mb2 = R.meets.find((m) => m.s === sb)!;
+    expect(ma2.sl ? ma2.sl.includes(k) : true).toBe(true);
+    expect(mb2.sl || []).not.toContain(k);
+    expect(mb.s).toBe(sb);
+  });
+});

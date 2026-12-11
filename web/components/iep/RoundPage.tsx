@@ -75,7 +75,21 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
       });
     return { base: base.length, cut: Object.keys(why).length, kept: R.slots.length, why, hosts };
   }, [io.ctx, D, R]);
-  const G = useMemo(() => IEP.pickGrid(D, { keys: IEP.baseKeys(D, R.d1 || "", R.d2 || "", ps), sids: R.meets.map((m) => m.s), busy: R.inclBusy ? {} : r.why, pick: R.pick || [], force: R.force || [] }), [D, R, ps, r]);
+  // 個管不同（特教組開的）：選一位個管看他有課的節次，點開只對他的會議有效
+  const cms = useMemo(() => (r.hosts.length ? [] : [...new Set(R.meets.map((m) => IEP.stuOf(D, m.s)?.caseMgr).filter((x): x is string => !!x && D.teachers.some((t) => t.id === x)))]), [D, R, r.hosts]);
+  const [who, setWho] = useState("");
+  const whoBusy = useMemo(() => (who ? (IEP.tBusy(D, who, IEP.baseKeys(D, R.d1 || "", R.d2 || "", ps), io.ctx, R) as Record<string, string>) : null), [D, R, ps, who, io.ctx]);
+  const G = useMemo(
+    () =>
+      IEP.pickGrid(D, {
+        keys: IEP.baseKeys(D, R.d1 || "", R.d2 || "", ps),
+        sids: R.meets.map((m) => m.s),
+        busy: R.inclBusy ? {} : whoBusy || r.why,
+        pick: R.pick || [],
+        force: who ? R.forceT?.[who] || [] : R.force || [],
+      }),
+    [D, R, ps, r, who, whoBusy],
+  );
   const reb = (fn: (d: RcData, r: Round) => void | false) =>
     ed((d, rr) => {
       if (fn(d, rr) === false) return false;
@@ -255,6 +269,20 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
             有課的節次也問
           </label>
         </div>
+        {cms.length > 0 && !R.inclBusy && (
+          <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-mute">看哪位個管有課</span>
+            <Select value={who} onChange={(e) => setWho(e.target.value)} aria-label="看哪位個管有課">
+              <option value="">（不看）</option>
+              {cms.map((t) => (
+                <option key={t} value={t}>
+                  {IEP.pName(D, R, "t:" + t)}
+                </option>
+              ))}
+            </Select>
+            {who && <span className="text-mute">點「有課」可以照樣問（只對他的學生）</span>}
+          </label>
+        )}
         <SlotGrid
           G={G}
           ro={ro}
@@ -266,6 +294,15 @@ function Adjust({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round
           }
           onForce={(k) =>
             reb((_, rr) => {
+              if (who) {
+                const all = { ...(rr.forceT || {}) };
+                const f = all[who] || [];
+                all[who] = f.includes(k) ? f.filter((y) => y !== k) : [...f, k];
+                if (!all[who].length) delete all[who];
+                if (Object.keys(all).length) rr.forceT = all;
+                else delete rr.forceT;
+                return;
+              }
               const f = Array.isArray(rr.force) ? rr.force : [];
               rr.force = f.includes(k) ? f.filter((y) => y !== k) : [...f, k];
               if (!rr.force.length) delete rr.force;

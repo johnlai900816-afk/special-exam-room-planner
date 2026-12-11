@@ -51,6 +51,8 @@ export interface Round {
   pick?: string[];
   /** 承辦有課、但點開照樣問的時段（例：輔導團時間拿來開會） */
   force?: string[];
+  /** 個管不同時：每位個管自己點開的有課時段 { 老師id: [時段] } */
+  forceT?: Record<string, string[]>;
   /** 承辦有課的節次也問 */
   inclBusy?: number;
   [k: string]: unknown;
