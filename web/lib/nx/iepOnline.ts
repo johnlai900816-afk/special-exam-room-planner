@@ -122,3 +122,61 @@ export async function pull(scope: RepoScope, D: RcData, R: Round): Promise<numbe
   });
   return n;
 }
+
+/* ── 連結存到雲端（2026-12 板橋：在桌機發布，換筆電就看不到連結）──
+   鑰匙另外存一份在 staff/iepkeys（規則：只有管理者／編輯讀寫，老師、檢視讀不到），換電腦打開 IEP 頁就自動帶過來。
+   格式：{ rounds: { 調查 id: { 出席者代號: [鑰匙, 雜湊] } } }。只收雜湊和調查單（R.tokH）對得上的，舊的、對不上的不帶。 */
+const KEYS_DOC = "iepkeys";
+type KeysBlob = { rounds?: Record<string, LocalTokens> };
+
+/** 雲端和這台電腦的鑰匙合併（兩邊互補）；雲端少了就補上去。回傳這台電腦多拿到幾把 */
+export async function syncKeys(scope: RepoScope, rounds: Round[]): Promise<number> {
+  const fb = firebase();
+  const uid = fb?.auth.currentUser?.uid;
+  if (!fb || !uid || !rounds.length) return 0;
+  const { doc, runTransaction, serverTimestamp } = await import("firebase/firestore");
+  const ref = doc(fb.db, `schools/${scope.sid}/terms/${scope.termId}/staff/${KEYS_DOC}`);
+  let got = 0;
+  await runTransaction(fb.db, async (tx) => {
+    const s = await tx.get(ref);
+    const cur = s.exists() ? (s.data() as { json?: string; rev?: number }) : null;
+    let blob: KeysBlob = {};
+    try {
+      blob = cur?.json ? (JSON.parse(cur.json) as KeysBlob) : {};
+    } catch {
+      blob = {};
+    }
+    const cloud = blob.rounds || {};
+    const all = readAll();
+    let up = false;
+    got = 0;
+    rounds.forEach((R) => {
+      const want = R.tokH || {};
+      const loc = (all[R.id] = all[R.id] || {});
+      const cl = (cloud[R.id] = cloud[R.id] || {});
+      Object.keys(want).forEach((pk) => {
+        const ok = (v: [string, string] | undefined) => !!v && v[1] === want[pk];
+        if (!ok(loc[pk]) && ok(cl[pk])) {
+          loc[pk] = cl[pk];
+          got++;
+        }
+        if (ok(loc[pk]) && !ok(cl[pk])) {
+          cl[pk] = loc[pk];
+          up = true;
+        }
+      });
+      // 調查單已經沒有的人：雲端那份拿掉
+      Object.keys(cl).forEach((pk) => {
+        if (!want[pk]) {
+          delete cl[pk];
+          up = true;
+        }
+      });
+      if (!Object.keys(cl).length) delete cloud[R.id];
+    });
+    writeAll(all);
+    if (!up) return;
+    tx.set(ref, { json: JSON.stringify({ rounds: cloud }), rev: (cur?.rev || 0) + 1, updatedBy: uid, updatedAt: serverTimestamp() });
+  });
+  return got;
+}

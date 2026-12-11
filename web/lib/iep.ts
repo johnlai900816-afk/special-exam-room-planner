@@ -150,6 +150,8 @@ export interface IepCfg {
   subj: number;
   /** 不邀請的身分（例：資源班）；個管一定邀請 */
   skip?: string[];
+  /** 開會通知單上的聯絡電話 */
+  phone?: string;
 }
 
 /** 承辦挑時段的格子（iep.js pickGrid） */

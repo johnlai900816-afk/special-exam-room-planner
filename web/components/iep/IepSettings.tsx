@@ -72,6 +72,28 @@ export function IepSettings() {
         </div>
       </Card>
 
+      <Card title="開會通知單">
+        <label className="flex flex-wrap items-center gap-2 text-[15px]">
+          <span className="text-sm text-mute">聯絡電話</span>
+          <Input
+            className="min-w-0 flex-1"
+            aria-label="開會通知單的聯絡電話"
+            disabled={lock}
+            placeholder="例：02-2966-6498 轉 751、752"
+            defaultValue={c.phone || ""}
+            key={"ph" + (c.phone || "")}
+            onBlur={(e) => {
+              const v = e.target.value.trim().slice(0, 80);
+              if (v === (c.phone || "")) return;
+              void cfg((x) => {
+                if (v) x.phone = v;
+                else delete x.phone;
+              });
+            }}
+          />
+        </label>
+      </Card>
+
       <Card title="每場都邀請">
         {c.admin.length ? (
           <div className="overflow-x-auto">

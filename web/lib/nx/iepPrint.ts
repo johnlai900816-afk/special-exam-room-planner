@@ -38,6 +38,8 @@ export function cut<T>(items: T[], per: Per, fn: (x: T) => string): string {
 /** 開會通知小單（一場會議、一位出席者一張）。2026-12 板橋：拿掉回條；版面參考學習中心的通知單（標題置中、日期時間放大、署名靠右、最下面寫有問題找誰） */
 export function slipC(D: RcData, x: SlipItem): string {
   const t = x.time;
+  // 會議設定的「聯絡電話」（每張都印，例：02-2966-6498 轉 751、752）
+  const ph = String(((D as unknown as { iep?: { cfg?: { phone?: string } } }).iep?.cfg?.phone || "")).trim();
   return (
     '<div class="slip ntc"><div class="nt"><b>' + E(x.kind) + "通知單</b>" + (D.title ? "<span>" + E(D.title) + "</span>" : "") + "</div>" +
     '<div class="to">親愛的 <u>' + E(x.to) + "</u>，您好：</div>" +
@@ -46,6 +48,7 @@ export function slipC(D: RcData, x: SlipItem): string {
     "<p>地點：<b>" + (x.room ? E(x.room) : '<span class="ln"></span>') + "</b>，敬請" + (x.req ? "準時出席" : "撥冗參加") + "，謝謝！</p>" +
     '<p class="sg">' + E(x.host || "特教組") + " 敬上</p>" +
     (x.cm ? '<p class="ct">如有問題請洽個管 ' + E(x.cm) + (/(老師|主任|組長)$/.test(x.cm) ? "" : " 老師") + "</p>" : "") +
+    (ph ? '<p class="ct">' + E(ph) + "</p>" : "") +
     '<span class="cut">✂</span></div>'
   );
 }

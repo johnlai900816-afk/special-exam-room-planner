@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { failText, toast } from "@/components/Toast";
 import { Button, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
-import { closeOnline, publish } from "@/lib/nx/iepOnline";
+import { closeOnline, publish, syncKeys } from "@/lib/nx/iepOnline";
 import { mergeInvites } from "@/lib/nx/iepSync";
 import { toCoreD } from "@/lib/repo";
 import { Create } from "./Create";
@@ -49,6 +49,21 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
   const rounds = IEP.ownRounds(D, x.tid, 0);
   const cur = rounds.find((r) => r.id === pick) || rounds[rounds.length - 1] || null;
   const online = x.online && !io.ro;
+
+  // 連結的鑰匙：和雲端（staff/iepkeys，只有管理者／編輯）互相補，換電腦也拿得到
+  const [, setKeysTick] = useState(0);
+  const keySig = rounds.map((r) => r.id + ":" + Object.keys(r.tokH || {}).length + ":" + (r.pubAt || 0)).join("|");
+  useEffect(() => {
+    if (!x.admin || x.demo || !x.online || !keySig) return;
+    let alive = true;
+    syncKeys(x.scope, IEP.ownRounds(x.D, x.tid, 0))
+      .then((n) => alive && n > 0 && setKeysTick((t) => t + 1))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keySig, x.admin, x.demo, x.online]);
 
   // 填空堂的回覆讀回調查單（比上次新的才收）
   const merging = useRef(false);
