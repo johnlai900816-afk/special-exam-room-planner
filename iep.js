@@ -141,10 +141,14 @@ function overlap(a,b){return a.date===b.date&&(a.k===b.k||(!!a.st&&!!b.st&&a.st<
 function ctxOf(D){const C=core(),M=C.compile(D),S=C.toState(M,D);M.lroom=S.rfix;return {M,slot:S.slot,room:C.assignRooms(M,S.slot)};}
 function weekBusy(D,ctx){if(ctx._wb)return ctx._wb;const C=core(),{M,slot,room}=ctx,NS=M.NS,tb=new Map(),rb=new Map();
   const put=(map,k,why)=>{if(!map.has(k))map.set(k,why);};
+  // 目前課表（2026-12 板橋）：排課系統裡排的是下學期時，這學期實際的資源班課表另外登錄在 D.settings.iepNow={老師id:{'星期-節次id':'課名'}}；
+  // D.settings.iepSrc＝'now' 時只用目前課表、不用排課系統的課（資源班課與鎖課），'both' 兩個都算，沒設＝只用排課系統（和以前一樣）
+  const S=D.settings||{},src=S.iepSrc==='now'||S.iepSrc==='both'?S.iepSrc:'',NOW=S.iepNow&&typeof S.iepNow==='object'?S.iepNow:{};
+  if(src)M.T.forEach((t,ti)=>{const g=NOW[t.id];if(g&&typeof g==='object')Object.keys(g).forEach(k=>{const s=M.key2s(k);if(s>=0)put(tb,ti*NS+s,'目前課表'+(g[k]?'（'+g[k]+'）':''));});});
   // 先放資源班的課（最確定），再放鎖課（原班老師同一節在上原班的課），最後才是老師登記的不排課時段
-  M.L.forEach((x,l)=>{const s=slot[l],g=M.G[x.g];if(s<0)return;if(g.t>=0)put(tb,g.t*NS+s,'資源班上課（'+g.name+'）');
+  if(src!=='now')M.L.forEach((x,l)=>{const s=slot[l],g=M.G[x.g];if(s<0)return;if(g.t>=0)put(tb,g.t*NS+s,'資源班上課（'+g.name+'）');
     if(room&&room[l]>=0)put(rb,room[l]*NS+s,g.name);});
-  try{let locks=[];
+  if(src!=='now')try{let locks=[];
     if(M.flex)locks=C.assignLocks(M,slot).locks;
     else M.L.forEach((x,l)=>{const s=slot[l],g=M.G[x.g];if(s>=0&&g.need)g.locks.forEach(k=>{if(k.t>=0)locks.push({t:k.t,s,cls:k.cls,sj:g.subject});});});
     locks.forEach(k=>put(tb,k.t*NS+k.s,'原班上課（'+k.cls+k.sj+'）'));}catch(e){}

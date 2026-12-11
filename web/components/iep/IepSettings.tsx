@@ -11,6 +11,7 @@ import { toast } from "@/components/Toast";
 import { Button, Card, Input, Select, SectionTitle, Textarea } from "@/components/ui";
 import { IEP } from "@/lib/iep";
 import { diffHeads, parseHeads } from "@/lib/nx/iepHead";
+import { nowOf, parseGrid, srcOf, type IepSrc } from "@/lib/nx/iepNow";
 import type { RcData } from "@/lib/types";
 
 const list = (v: string) => [...new Set(v.split(/[、,，;；\s]+/).map((x) => x.trim()).filter(Boolean))];
@@ -147,6 +148,8 @@ export function IepSettings() {
         </div>
       </Card>
 
+      <NowTimetable D={D} lock={ro("term") || busy} edit={edit} />
+
       <div>
         <SectionTitle no={1}>導師</SectionTitle>
         <Card>
@@ -237,5 +240,130 @@ function HeadPaste({ cur, lock, onApply }: { cur: Record<string, string>; lock: 
         </div>
       )}
     </details>
+  );
+}
+
+/** 目前課表（排時段用）：排課系統裡是下學期時，這學期實際的資源班課表在這裡登錄，IEP 調查就會避開這些節次 */
+function NowTimetable({ D, lock, edit }: { D: RcData; lock: boolean; edit: (fn: (d: RcData) => unknown, done?: string) => unknown }) {
+  const src = srcOf(D);
+  const now = nowOf(D);
+  const P = D.periods || [];
+  const ts = D.teachers.filter((t) => t.role === "資源班");
+  const [open, setOpen] = useState("");
+  const [txt, setTxt] = useState("");
+  const setSrc = (v: IepSrc) =>
+    edit((d) => {
+      const st = d.settings as Record<string, unknown>;
+      if (v) st.iepSrc = v;
+      else delete st.iepSrc;
+    }, "已存檔");
+  const setCells = (tid: string, cells: Record<string, string>, msg: string) =>
+    edit((d) => {
+      const st = d.settings as Record<string, unknown>;
+      const all = { ...((st.iepNow as Record<string, Record<string, string>>) || {}) };
+      if (Object.keys(cells).length) all[tid] = cells;
+      else delete all[tid];
+      if (Object.keys(all).length) st.iepNow = all;
+      else delete st.iepNow;
+    }, msg);
+  const parsed = open && txt.trim() ? parseGrid(txt, P) : null;
+  return (
+    <Card title="目前課表（排時段用）">
+      <div className="flex flex-wrap gap-x-4">
+        {(
+          [
+            ["", "用排課系統的正式課表"],
+            ["now", "用目前課表"],
+            ["both", "兩個都算"],
+          ] as [IepSrc, string][]
+        ).map(([v, n]) => (
+          <label key={v || "sys"} className="inline-flex min-h-10 items-center gap-1.5 text-[15px]">
+            <input type="radio" name="iepSrc" className="size-5" disabled={lock} checked={src === v} onChange={() => setSrc(v)} />
+            {n}
+          </label>
+        ))}
+      </div>
+      {src === "" && <p className="mt-1 text-sm text-mute">排課系統裡排的是下學期時，改成「用目前課表」</p>}
+      <div className="mt-3 flex flex-col gap-2">
+        {ts.map((t) => {
+          const c = now[t.id] || {};
+          const n = Object.keys(c).length;
+          const isOpen = open === t.id;
+          return (
+            <div key={t.id} className="rounded-xl border border-line">
+              <button type="button" className="flex min-h-11 w-full items-center gap-2 px-3 text-left" aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? "" : t.id); setTxt(""); }}>
+                <b>{t.name}</b>
+                <span className={n ? "text-sm text-ink2" : "text-sm text-warn"}>{n ? n + " 節有課" : "還沒登錄"}</span>
+              </button>
+              {isOpen && (
+                <div className="border-t border-line p-3">
+                  <div className="overflow-x-auto">
+                    <table className="text-sm">
+                      <thead>
+                        <tr className="text-[13px] text-mute">
+                          <th />
+                          {["一", "二", "三", "四", "五"].map((w) => (
+                            <th key={w} className="px-1 py-1 font-normal">{w}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {P.map((p) => (
+                          <tr key={p.id}>
+                            <th className="pr-2 text-left text-[13px] font-normal whitespace-nowrap text-mute">{p.name}</th>
+                            {[0, 1, 2, 3, 4].map((d) => {
+                              const k = d + "-" + p.id;
+                              const v = c[k];
+                              return (
+                                <td key={k} className="p-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={lock}
+                                    aria-pressed={v != null}
+                                    aria-label={"星期" + "一二三四五"[d] + p.name}
+                                    title={v || ""}
+                                    className={"h-10 w-[4.5rem] overflow-hidden rounded-lg border px-1 text-[12px] leading-tight " + (v != null ? "border-ink bg-ink text-on-ink" : "border-line2 bg-card text-mute")}
+                                    onClick={() => {
+                                      const nc = { ...c };
+                                      if (v != null) delete nc[k];
+                                      else nc[k] = "";
+                                      void setCells(t.id, nc, "已存檔");
+                                    }}
+                                  >
+                                    {v != null ? v || "有課" : ""}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <details className="mt-2">
+                    <summary className="flex min-h-10 cursor-pointer items-center text-[15px] text-blue">從 Excel 貼上這位老師的課表</summary>
+                    <Textarea className="mt-1 w-full" rows={6} aria-label={t.name + " 的課表"} value={txt} disabled={lock} onChange={(e) => setTxt(e.target.value)} placeholder={"\t一\t二\t三\t四\t五\n第1節\t7A國文\t\t8B數學\t\t"} />
+                    {parsed && (
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+                        <span>{Object.keys(parsed.cells).length} 節有課</span>
+                        {parsed.bad.length > 0 && <span className="text-bad">對不到節次：{parsed.bad.slice(0, 3).join("／")}</span>}
+                        <Button size="sm" disabled={lock || !Object.keys(parsed.cells).length} onClick={async () => { await setCells(t.id, parsed.cells, "已登錄 " + t.name + " " + Object.keys(parsed.cells).length + " 節"); setTxt(""); }}>
+                          取代成這份
+                        </Button>
+                      </div>
+                    )}
+                  </details>
+                  {n > 0 && (
+                    <Button size="sm" tone="ghost" className="mt-2" disabled={lock} onClick={() => confirm("清掉 " + t.name + " 的目前課表？") && setCells(t.id, {}, "已清掉")}>
+                      清掉
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
