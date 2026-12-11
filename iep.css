@@ -175,3 +175,14 @@ table.iepgrid td button.bz:not(:disabled){cursor:pointer}
 table.iepgrid td button.bz.fz{background:var(--warn-l);color:var(--warn);font-weight:700;border-color:var(--warn)}
 .pg.iepA4 td.x{background:repeating-linear-gradient(135deg,#fff 0 4px,#bbb 4px 6px);vertical-align:middle;text-align:center}
 .pg.iepA4 td.x::after{content:"不用填";font-size:9pt;color:#555;background:#fff;padding:0 2px}
+/* 開會通知小單（2026-12 改版：沒有回條；標題置中、日期時間放大、署名靠右） */
+.iepcut .slip.ntc{display:flex;flex-direction:column;padding:5mm 7mm}
+.iepcut .ntc .nt{text-align:center;border-bottom:1.5px solid #000;padding-bottom:1.2mm;margin-bottom:2mm}
+.iepcut .ntc .nt b{font-size:15pt;letter-spacing:.08em}.iepcut .ntc .nt span{display:block;font-size:10.5pt}
+.iepcut .ntc .to{font-size:13pt;margin-bottom:1mm}.iepcut .ntc .to u{text-underline-offset:3px;padding:0 1mm}
+.iepcut .ntc p{margin:1mm 0;font-size:12.5pt;line-height:1.45}
+.iepcut .ntc p.big{font-size:15pt;text-align:center;margin:1.6mm 0}
+.iepcut .ntc .sg{text-align:right;margin-top:auto}
+.iepcut .ntc .ct{text-align:right;font-size:11pt;font-weight:bold;margin-top:.5mm}
+.iepcut.n4 .ntc{padding:3.5mm 6mm}.iepcut.n4 .ntc p{font-size:12pt;margin:.6mm 0}.iepcut.n4 .ntc p.big{font-size:14pt;margin:1mm 0}
+.iepcut.n6 .ntc{padding:4mm 5mm}.iepcut.n6 .ntc p{font-size:12pt;margin:1mm 0;line-height:1.45}.iepcut.n6 .ntc p.big{font-size:13.5pt;margin:2mm 0}.iepcut.n6 .ntc .nt b{font-size:14pt}.iepcut.n6 .ntc .to{font-size:12.5pt}

@@ -35,15 +35,18 @@ export function cut<T>(items: T[], per: Per, fn: (x: T) => string): string {
   return h;
 }
 
-/** 開會通知小單（一場會議、一位出席者一張） */
+/** 開會通知小單（一場會議、一位出席者一張）。2026-12 板橋：拿掉回條；版面參考學習中心的通知單（標題置中、日期時間放大、署名靠右、最下面寫有問題找誰） */
 export function slipC(D: RcData, x: SlipItem): string {
   const t = x.time;
-  const ttl = E(D.title || "");
   return (
-    '<div class="slip"><div class="hd"><b>' + E(x.kind) + "開會通知</b><span>" + ttl + '</span></div><div class="to">' + E(x.to) + " 您好：</div>" +
-    "<p>學生 <b>" + E(x.stu) + "</b> 的" + E(x.kind) + '訂於：</p><p class="big"><b>' + E(IEP.fmtDate(t.date)) + "　" + E(t.custom ? "" : t.name) + (t.time ? "（" + E(t.time) + "）" : "") + "</b></p>" +
-    "<p>地點：<b>" + (x.room ? E(x.room) : '<span class="ln"></span>') + "</b>　　個管老師：" + E(x.cm) + "</p><p>敬請" + (x.req ? "出席" : "撥冗參加") + "。" + (x.host ? "　" + E(x.host) + " 敬啟" : "") + "</p>" +
-    '<div class="rt">回條：□可以出席　□無法出席，原因：<span class="ln"></span><br>簽名：<span class="ln"></span>' + (x.due ? "　請於 " + E(IEP.fmtDate(x.due)) + " 前交回個管老師" : "") + '</div><span class="cut">✂</span></div>'
+    '<div class="slip ntc"><div class="nt"><b>' + E(x.kind) + "通知單</b>" + (D.title ? "<span>" + E(D.title) + "</span>" : "") + "</div>" +
+    '<div class="to">親愛的 <u>' + E(x.to) + "</u>，您好：</div>" +
+    "<p>學生 <b>" + E(x.stu) + "</b> 的" + E(x.kind) + "訂於</p>" +
+    '<p class="big"><b>' + E(IEP.fmtDate(t.date)) + "　" + E(t.custom ? "" : t.name) + (t.time ? "　" + E(t.time) : "") + "</b></p>" +
+    "<p>地點：<b>" + (x.room ? E(x.room) : '<span class="ln"></span>') + "</b>，敬請" + (x.req ? "準時出席" : "撥冗參加") + "，謝謝！</p>" +
+    '<p class="sg">' + E(x.host || "特教組") + " 敬上</p>" +
+    (x.cm ? '<p class="ct">如有問題請洽個管 ' + E(x.cm) + (/(老師|主任|組長)$/.test(x.cm) ? "" : " 老師") + "</p>" : "") +
+    '<span class="cut">✂</span></div>'
   );
 }
 

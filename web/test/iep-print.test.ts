@@ -101,7 +101,7 @@ function same(now: string, old: string) {
   expect(now).toBe(old);
 }
 
-describe("開會通知和舊版一模一樣", () => {
+describe("開會通知（安排總表、每人一張和舊版一模一樣；小單 2026-12 改版）", () => {
   const env = setup();
   const host = IEP.hostLabel(env.D, env.R);
   it("有排定的會議（資料前提）", () => {
@@ -122,7 +122,19 @@ describe("開會通知和舊版一模一樣", () => {
       const old = outArea(oldRender(env, { pr: "notice", ...c }));
       const now = noticesHtml(env.D, env.R, { ...(c as PrintOpt), host });
       expect(now.length).toBeGreaterThan(200);
-      same(now, old);
+      if (c.nm !== "cut") return same(now, old);
+      // 小單 2026-12 改版（板橋）：份數、每頁幾份和舊版一樣，拿掉回條、版面重排
+      const n = (h: string, re: RegExp) => (h.match(re) || []).length;
+      expect(n(now, /class="slip ntc"/g)).toBe(n(old, /class="slip"/g));
+      expect(n(now, /class="pg iepcut n\d"/g)).toBe(n(old, /class="pg iepcut n\d"/g));
+      expect(now).not.toContain("回條");
+      expect(now).not.toContain('class="rt"');
+      IEP.slipItems(env.D, env.R, { all: c.all, privacy: c.priv }).forEach((x) => {
+        expect(now).toContain("親愛的 <u>" + esc(x.to) + "</u>，您好：");
+        expect(now).toContain(esc(x.stu));
+        expect(now).toContain(esc(IEP.fmtDate(x.time.date)));
+      });
+      expect(now).toContain(esc(host) + " 敬上");
     });
 });
 
