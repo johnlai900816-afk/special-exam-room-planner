@@ -9,7 +9,7 @@ import { Badge, Button, Card, Note, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { closeOnline, publish, regen, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet, togglePaper } from "@/lib/nx/iepPaper";
-import { isParent, parentLineText, type Per } from "@/lib/nx/iepPrint";
+import { isParent, parentLineText, teacherLineText, type Per } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { useDrawQr } from "./QrSlips";
 import { useIepSource } from "./useIep";
@@ -179,6 +179,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
             </div>
           </details>
         )}
+        {ok && pub > 0 && <TeacherLinePanel D={D} R={R} priv={priv} done={st} />}
         {ok && pub > 0 && (
           <ParentPanel
             D={D}
@@ -336,6 +337,66 @@ function FragmentRow({ children, open, url }: { children: ReactNode; open: boole
         </tr>
       )}
     </>
+  );
+}
+
+/** 老師（導師、任課…）的 LINE 訊息：點連結直接填，不用掃 QR（2026-12 板橋）。預設只列還沒填的 */
+function TeacherLinePanel({ D, R, priv, done }: { D: RcData; R: Round; priv: Priv; done: Map<string, string | undefined> }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const host = IEP.hostLabel(D, R) || "";
+  const ppl = IEP.webPeople(D, R).filter((o) => !isParent(o));
+  const withUrl = ppl.map((o) => [o, urlOf(R, o.k)] as const).filter((y) => y[1]);
+  const shown = withUrl.filter(([o]) => all || !done.get(o.k));
+  const copy = (t: string, msg: string) => navigator.clipboard?.writeText(t).then(() => toast(msg), () => toast("沒辦法自動複製，請手動複製"));
+  if (!withUrl.length) return null;
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="text-[15px]">老師</b>
+        <span className="text-sm text-mute">用 LINE 傳連結，點開就能填，不用掃 QR</span>
+        <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+          LINE 訊息
+        </Button>
+      </div>
+      {open && (
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1 text-sm">
+              <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+              已經填的也列出來
+            </label>
+            <span className="text-sm text-mute">{shown.length} 位</span>
+            {shown.length > 0 && (
+              <Button size="sm" onClick={() => copy(shown.map(([o, u]) => teacherLineText(D, R, o, u, { priv, host })).join("\n\n"), "已複製 " + shown.length + " 則")}>
+                <Copy size={15} />
+                全部複製
+              </Button>
+            )}
+          </div>
+          {!shown.length && <p className="text-sm text-mute">老師都填好了</p>}
+          {shown.map(([o, u]) => {
+            const t = teacherLineText(D, R, o, u, { priv, host });
+            return (
+              <div key={o.k} className="rounded-lg bg-sunk p-3">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <b className="text-sm">{o.name}</b>
+                  {done.get(o.k) && <Badge tone="ok">已填</Badge>}
+                  <Button size="sm" onClick={() => copy(t, "已複製")}>
+                    <Copy size={15} />
+                    複製
+                  </Button>
+                  <a className="inline-flex min-h-9 items-center rounded-full bg-[#06c755] px-3 text-sm font-medium text-white" href={"https://line.me/R/share?text=" + encodeURIComponent(t)} target="_blank" rel="noopener noreferrer">
+                    用 LINE 傳送
+                  </a>
+                </div>
+                <pre className="text-sm whitespace-pre-wrap">{t}</pre>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

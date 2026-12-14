@@ -192,6 +192,20 @@ export function parentLineText(D: RcData, R: Round, o: PersonSheet, url: string,
   ].join("\n");
 }
 
+/** 老師版 LINE 訊息（2026-12 板橋：導師直接點連結填，不用掃 QR） */
+export function teacherLineText(D: RcData, R: Round, o: PersonSheet, url: string, opt: Pick<PrintOpt, "priv" | "host">): string {
+  const kind = R.kind || "IEP 會議";
+  const stu = [...new Set(o.meets.map((x) => IEP.stuShow(x.s, opt.priv)))].join("、");
+  const cm = [...new Set(o.meets.map((x) => x.cm).filter(Boolean))].join("、");
+  return [
+    IEP.salute(o.name, o.meets.map((x) => x.role).join("、"), !!o.teacher) + "您好：",
+    "資源班要為 " + stu + " 召開 " + kind + "，想請您撥空參加。",
+    "請點下面的連結，勾選您有空的節次（" + IEP.fmtDate(R.d1 || "") + "～" + IEP.fmtDate(R.d2 || "") + "），" + (R.due ? "並於 " + IEP.fmtDate(R.due) + " 前" : "儘快") + "送出：",
+    url,
+    "有問題請找個管老師" + (cm ? " " + cm : "") + "。謝謝您！" + (opt.host ? "（" + opt.host + "）" : ""),
+  ].join("\n");
+}
+
 /** 空白開會通知單（2026-12 板橋：老師要手寫用）：和開會通知小單同一個版面，姓名、學生、日期、時間、地點留空；一張 A4 印滿 3／4／6 份 */
 export function blankSlipsHtml(D: RcData, o: { per: Per; host: string; kind?: string }): string {
   const ph = String(((D as unknown as { iep?: { cfg?: { phone?: string } } }).iep?.cfg?.phone || "")).trim();
