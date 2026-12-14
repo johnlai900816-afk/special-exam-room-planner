@@ -38,12 +38,15 @@ export const viewUrl = (key: string) => location.origin + (process.env.NEXT_PUBL
 const regPath = (s: RepoScope, eid: string) => `schools/${s.sid}/terms/${s.termId}/exam/${eid}/private/view`;
 /** 上次寫的內容（沒變就不重寫，省得每次存檔都寫好幾十份；和舊版 CLOUD.lastView 一樣） */
 const lastSig: Record<string, string> = {};
+/** 段考最後一天＋7 天過了，連結就到期（規則不收已過期的 exp）：不再寫連結文件 */
+export const viewsOver = (X: Ctx, now = Date.now()) => viewExp(X.D).getTime() <= now + 60e3;
 
 /**
  * 寫連結：登記鑰匙（private/view，rev＋1）＋每一份 publicViews，同一批（規則用 getAfter 檢查鑰匙有登記）。
  * reg.link 是 '' 就只更新登記（關閉）。old＝要作廢的鑰匙（先刪文件；刪不掉也沒關係，登記拿掉就讀不到了）。
  */
 export async function pushViews(db: Firestore, scope: RepoScope, X: Ctx, reg: ViewReg, rev: number, old: string[] = [], eid: string = EID): Promise<{ left: number }> {
+  if (reg.link && viewsOver(X)) throw new Error("這份段考已經結束超過 7 天，查考場連結到期了，不能再開");
   let left = 0;
   for (const k of old) {
     try {
@@ -78,7 +81,7 @@ export async function pushViews(db: Firestore, scope: RepoScope, X: Ctx, reg: Vi
 
 /** 只更新連結的內容（存段考後）：鑰匙不變、登記不動 */
 export async function refreshViews(db: Firestore, scope: RepoScope, X: Ctx, reg: ViewReg, eid: string = EID): Promise<void> {
-  if (!reg.link) return;
+  if (!reg.link || viewsOver(X)) return; // 到期了：連結已經讀不到，不用更新
   const exp = Timestamp.fromDate(viewExp(X.D));
   const V = viewDocs(X, reg.vcls);
   const b = writeBatch(db);

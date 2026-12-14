@@ -78,7 +78,10 @@ describe("點名：管理者點名，那門課的老師看得到，別的老師�
     L = await repo.load();
     const D = toCoreD(L.records);
     const B = buildBoard(D);
-    const date = "2026-11-23"; // 週一
+    // 最近的週一（載入只抓最近 14 天的點名，寫死日期過兩週就讀不到）
+    const mon = new Date(Date.now() - ((new Date().getDay() + 6) % 7) * 864e5);
+    const date = mon.getFullYear() + "-" + String(mon.getMonth() + 1).padStart(2, "0") + "-" + String(mon.getDate()).padStart(2, "0");
+    const d3 = new Date(mon.getTime() + 3 * 864e5), ymd3 = d3.getFullYear() + "-" + String(d3.getMonth() + 1).padStart(2, "0") + "-" + String(d3.getDate()).padStart(2, "0");
     const ses = sessionsOn(B, date).find((s) => s.teacherId && s.sids.length >= 2)!;
     expect(ses).toBeTruthy();
 
@@ -97,7 +100,7 @@ describe("點名：管理者點名，那門課的老師看得到，別的老師�
     expect(TL.records.attendance[ses.aid].marks[ses.sids[0]].st).toBe("in");
     expect(TL.records.attendance[ses.aid].marks[ses.sids[1]].note).toBe("病假");
     await t.repo.mark(date, ses.gid, ses.p.id, ses.sids[0], { st: "in", tin: "08:05", tout: "08:50", note: "" });
-    const by = attStats((await t.repo.load()).records.attendance, toCoreD(TL.records), date, date, "", "2026-11-26", "12:00");
+    const by = attStats((await t.repo.load()).records.attendance, toCoreD(TL.records), date, date, "", ymd3, "12:00");
     expect(by[ses.sids[0]].in).toBe(1);
     expect(by[ses.sids[1]].leave).toBe(1);
     expect((await repo.load()).records.attendance[ses.aid].marks[ses.sids[0]].tout).toBe("08:50");

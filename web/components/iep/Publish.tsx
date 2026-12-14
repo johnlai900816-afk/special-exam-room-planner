@@ -248,7 +248,22 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                       <small className="ml-1 text-mute">{[...new Set(o.meets.map((m) => m.role.split("、")[0]))].join("、")}</small>
                     </td>
                     <td className="px-2 py-2 text-mute">{o.meets.map((m) => IEP.stuShow(m.s, "cls")).join("、")}</td>
-                    <td className="px-2 py-2">{st.get(o.k) ? <Badge tone="ok">已填</Badge> : "未填"}</td>
+                    <td className="px-2 py-2 whitespace-nowrap">
+                      {st.get(o.k) ? <Badge tone="ok">已填</Badge> : "未填"}
+                      {st.get(o.k) && !ro && (
+                        <button
+                          type="button"
+                          className="ml-1 text-[12px] text-mute underline"
+                          aria-label={"清掉 " + o.name + " 填的"}
+                          onClick={() =>
+                            confirm("清掉 " + o.name + " 填的時間？會變回「未填」，排時間不會用到；對方可以用原本的連結重填。") &&
+                            void onEdit((_, r) => IEP.clearWeb(r, o.k))
+                          }
+                        >
+                          清掉
+                        </button>
+                      )}
+                    </td>
                     <td className="px-2 py-2">
                       <button
                         type="button"
@@ -285,8 +300,11 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                           onClick={() =>
                             confirm("重新產生 " + o.name + " 的連結？舊的連結會失效。") &&
                             run(async () => {
+                              // 已經填過的（例：測試亂填）：問要不要一起清掉，清掉才會變回「未填」、排時間也不會用到舊的
+                              const clr = !!st.get(o.k) && confirm(o.name + " 之前填過了。要一起清掉之前填的嗎？\n（清掉：變回「未填」，排時間不會用到舊的；不清：重填後新的會蓋過舊的）");
                               await onEdit(async (d, r) => {
                                 await regen(x.scope, d, r, [o.k]);
+                                if (clr) IEP.clearWeb(r, o.k);
                               });
                             })
                           }

@@ -41,7 +41,7 @@ export interface Round {
   ppl: Record<string, { n: string; r: string; s: string }>;
   ans: Record<string, Record<string, string>>;
   meets: Meet[];
-  web?: Record<string, { at: number; note: string }>;
+  web?: Record<string, { at: number; note: string; clr?: 1 }>;
   tokH?: Record<string, string>;
   /** 要紙本、不要 QR 的人（出席者代號）：印 QR 小單時跳過，印紙本時段表只印這些人（2026-12 板橋） */
   paper?: string[];
@@ -247,6 +247,7 @@ export interface IepApi {
   pubLimitText(x: { what: string; n: number; max: number; name?: string }): string;
   shortBusy(why: string): string;
   publicDoc(D: RcData, R: Round, o: PersonSheet, busy?: Busy): PublicDoc;
+  clearWeb(R: Round, pk: string): void;
   applyWeb(R: Round, o: PersonSheet, resp: { free: string[]; note?: string; at: number }): boolean;
   progress(D: RcData, R: Round): Progress;
   remindText(D: RcData, R: Round, o: PersonSheet, url: string): string;

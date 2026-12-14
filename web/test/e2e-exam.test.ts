@@ -78,6 +78,13 @@ afterAll(async () => {
   await env?.cleanup();
 });
 
+
+// 段考日期是寫死的（115 學年 11 月），過了「最後一天＋7 天」連結就到期、規則不收。測連結時把考程挪到 10 天後
+function liveCtx<T extends { D: { title?: string; sessions: { date: string; dow?: string }[] } }>(X: T): T {
+  const d = new Date(Date.now() + 10 * 864e5), md = d.getMonth() + 1 + "/" + d.getDate();
+  return { ...X, D: { ...X.D, title: "", sessions: X.D.sessions.map((s) => ({ ...s, date: md, dow: "" })) } };
+}
+
 describe("段考：管理者排考場，老師只看得到自己的監考", () => {
   it("管理者排段考、存檔 → 監考老師看到自己的試場與交卷名單 → 別的讀不到、改不了 → 查考場連結", async () => {
     const { repo, db } = await signIn("ex-admin@school.test", { sid: "s5", role: "admin" });
@@ -128,7 +135,7 @@ describe("段考：管理者排考場，老師只看得到自己的監考", () =
 
     // 4. 查考場連結：開 → 不用登入讀得到（班級的遮名）→ 關閉 → 讀不到
     const reg = withClassKeys({ link: "0123456789abcdef0123456789abcdef", vcls: {} }, build(X.D));
-    await pushViews(db, repo.scope, build(X.D), reg, 0);
+    await pushViews(db, repo.scope, liveCtx(build(X.D)), reg, 0);
     L = await repo.load();
     expect(regOf(L.records.examPrivate[EID + "/view"]).link).toBe(reg.link);
     const a = anon();
@@ -140,7 +147,7 @@ describe("段考：管理者排考場，老師只看得到自己的監考", () =
     const one = await readView(a, reg.vcls[c0]);
     expect(one?.cls).toBe(c0);
     expect(one!.rows.every((r) => r.cls === c0 && r.name.includes("○"))).toBe(true);
-    await pushViews(db, repo.scope, build(X.D), { link: "", vcls: {} }, L.revs[revKey("examPrivate", EID + "/view")].rev, [reg.link, ...Object.values(reg.vcls)]);
+    await pushViews(db, repo.scope, liveCtx(build(X.D)), { link: "", vcls: {} }, L.revs[revKey("examPrivate", EID + "/view")].rev, [reg.link, ...Object.values(reg.vcls)]);
     expect(await readView(a, reg.link)).toBeNull();
     expect(await readView(a, reg.vcls[c0])).toBeNull();
   }, 240000);

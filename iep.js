@@ -492,6 +492,8 @@ function publicDoc(D,R,o,busy){const keys=o.keys;
 function applyWeb(R,o,resp){if(!resp||!resp.at||!Array.isArray(resp.free))return false;R.web=R.web||{};const prev=R.web[o.k];
   if(prev&&prev.at>=resp.at)return false;const free=new Set(resp.free.map(String));
   o.keys.forEach(k=>record(R,o.k,k,free.has(k)?'y':'n'));R.web[o.k]={at:+resp.at,note:String(resp.note||'').slice(0,300)};return true;}
+// 清掉一個人的回覆（例：測試亂填、重新產生連結後要重填）：時間記在舊回覆後一點，舊的那份不會再被讀回來；重填的比較新，照樣收
+function clearWeb(R,pk){R.web=R.web||{};const prev=R.web[pk];R.web[pk]={at:(prev?+prev.at||0:0)+1,note:'',clr:1};if(R.ans)delete R.ans[pk];}
 // 公開頁用的格子：每一天一列，每節一格
 function webGrid(doc,free){const keys=new Set(doc.keys||[]),dates=[...new Set((doc.keys||[]).map(k=>splitKey(k)[0]))].sort();free=free||new Set();
   return dates.map(d=>({date:d,label:fmtDate(d),cells:(doc.ps||[]).filter(p=>keys.has(key(d,p.id))).map(p=>{const k=key(d,p.id);return {k,n:p.n,t:p.t,on:free.has(k)};})}));}
@@ -499,14 +501,14 @@ function webGrid(doc,free){const keys=new Set(doc.keys||[]),dates=[...new Set((d
 function webInit(doc){return new Set(Array.isArray(doc.free)?doc.free:[]);}
 // 回覆情形：誰填了（線上或紙本）、哪幾場必要的人都回了
 function progress(D,R){const list=consolidate(D,R,{all:true}),done=new Map();
-  list.forEach(o=>{const web=R.web&&R.web[o.k],a=R.ans[o.k]||{},paper=o.keys.length&&o.keys.every(k=>a[k]);done.set(o.k,web?'web':paper?'paper':'');o.done=done.get(o.k);o.at=web?web.at:0;o.note=web?web.note:'';});
+  list.forEach(o=>{const w0=R.web&&R.web[o.k],web=w0&&!w0.clr?w0:null,a=R.ans[o.k]||{},paper=o.keys.length&&o.keys.every(k=>a[k]);done.set(o.k,web?'web':paper?'paper':'');o.done=done.get(o.k);o.at=web?web.at:0;o.note=web?web.note:'';});
   const meets=R.meets.map(m=>{const wait=m.p.filter(x=>x[2]&&!done.get(x[0])).map(x=>pName(D,R,x[0]));return {m,ready:!wait.length,wait};});
   return {people:list,meets,ready:meets.filter(x=>x.ready).length};}
 function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0];
   return salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：提醒您填寫 IEP 會議時間調查'+(first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'')+
     '，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'打開連結，點選您有空的節次：'+url+'　謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');}
 
-const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
+const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,clearWeb,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
   tKey,pName,isTeacher,stuOf,stuLabel,key,splitKey,keysOf,slotInfo,fmtDate,dateRange,genSlots,sortSlots,overlap,ctxOf,busyOf,weekBusy,
   record,fillRest,status,cycle,meetSlots,consolidate,grid,rank,schedule,applyPlan,conflicts,crossConflicts,notices,
   hostId,hostLabel,mineStu,ownRounds,canEdit,invited,addMeetAs,newRoundAs,selfAnswer,

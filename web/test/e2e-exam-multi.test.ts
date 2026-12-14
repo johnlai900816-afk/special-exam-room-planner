@@ -89,6 +89,13 @@ const firstOf = (L: Loaded) => JSON.stringify([
   Object.entries(L.revs).filter(([k]) => /^exam/.test(k) && k.split("/")[1] === EID).sort(),
 ]);
 
+
+// 段考日期是寫死的（115 學年 11 月），過了「最後一天＋7 天」連結就到期、規則不收。測連結時把考程挪到 10 天後
+function liveCtx<T extends { D: { title?: string; sessions: { date: string; dow?: string }[] } }>(X: T): T {
+  const d = new Date(Date.now() + 10 * 864e5), md = d.getMonth() + 1 + "/" + d.getDate();
+  return { ...X, D: { ...X.D, title: "", sessions: X.D.sessions.map((s) => ({ ...s, date: md, dow: "" })) } };
+}
+
 describe("一個學期好幾份段考", () => {
   it("新增九年級複習考（口頭不用）並排好 → 第一份沒變 → 老師兩份的監考都看得到 → 刪掉第二份", async () => {
     const { repo, db } = await signIn("mx-admin@school.test", { sid: "s7", role: "admin" });
@@ -163,7 +170,7 @@ describe("一個學期好幾份段考", () => {
 
     // 4. 第二份的查考場連結 → 刪掉第二份（連結失效），第一份還在
     const reg = withClassKeys({ link: "0123456789abcdef0123456789abcd77", vcls: {} }, X2);
-    await pushViews(db, repo.scope, X2, reg, 0, [], eid2);
+    await pushViews(db, repo.scope, liveCtx(X2), reg, 0, [], eid2);
     L = await repo.load();
     expect(regOf(L.records.examPrivate[eid2 + "/view"]).link).toBe(reg.link);
     expect(regOf(L.records.examPrivate[EID + "/view"]).link).toBe("");
