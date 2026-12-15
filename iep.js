@@ -482,8 +482,12 @@ function pubLimitText(x){return x.what==='keys'?(x.name+'：要回覆的節次�
 function shortBusy(why){why=String(why||'');return /資源班上課/.test(why)?'資源班課':/原班上課/.test(why)?'原班課':/IEP/.test(why)?'已有會議':/不排課/.test(why)?'不排課':'有事';}
 // 寫到 iepTok/{鑰匙的雜湊} 的公開內容（app 另外加上 exp 時間戳記、r 調查 id、pk 出席者代號；Function 只回傳公開欄位）
 // 不放任何「有課」「不排課」的原因：承辦有課的節次在建立時就拿掉了，其他人的只在 app 裡排時間時用（busy 參數留著相容，不用）
+// 公開頁的節次（照時間排）：一般節次＋自訂時間（例：午休 12:30-13:00；2026-12 板橋原本漏掉，公開頁看不到）
+function psOf(D,pids){const reg=D.periods.filter(p=>pids.includes(p.id)).map(p=>({id:p.id,n:p.name,t:pad(p.start)+'–'+pad(p.end),st:pad(p.start)}));
+  const cus=pids.filter(p=>TM_RE.test(String(p))&&!D.periods.some(x=>x.id===p)).map(p=>{const [a,b]=String(p).split(/\s*[-~～－]\s*/).map(pad);return {id:p,n:a>='11:30'&&b<='13:40'?'午休':'自訂時段',t:a+'–'+b,st:a};});
+  return reg.concat(cus).sort((x,y)=>x.st.localeCompare(y.st)).map(({id,n,t})=>({id,n,t}));}
 function publicDoc(D,R,o,busy){const keys=o.keys;
-  const pids=[...new Set(keys.map(k=>splitKey(k)[1]))],ps=D.periods.filter(p=>pids.includes(p.id)).map(p=>({id:p.id,n:p.name,t:pad(p.start)+'–'+pad(p.end)}));
+  const pids=[...new Set(keys.map(k=>splitKey(k)[1]))],ps=psOf(D,pids);
   const role=o.meets.map(x=>x.role).join('、');
   return {v:1,who:o.teacher?'t':'p',once:o.teacher?0:1,name:salute(o.name,role,o.teacher),title:String(D.title||''),round:String(R.name||''),kind:String(R.kind||KINDS[0]),
     d1:R.d1||'',d2:R.d2||'',due:R.due||'',host:hostLabel(D,R),keys:keys.slice(),ps,
