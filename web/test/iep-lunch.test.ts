@@ -13,7 +13,8 @@ describe("午休時段", () => {
     const doc = IEP.publicDoc(D, R, o) as { ps: { id: string; n: string; t: string }[]; keys: string[] };
     expect(doc.ps.map((p) => p.id)).toEqual(["4", "12:30-13:00", "5"]);
     expect(doc.ps[1]).toEqual({ id: "12:30-13:00", n: "午休", t: "12:30–13:00" });
-    const cells = IEP.webGrid(doc, new Set())[0].cells.map((c: { n: string }) => c.n);
+    const grid = (IEP as unknown as { webGrid(d: unknown, f: Set<string>): { cells: { n: string }[] }[] }).webGrid(doc, new Set());
+    const cells = grid[0].cells.map((c) => c.n);
     expect(cells).toContain("午休");
   });
 });
