@@ -405,7 +405,10 @@ function TeacherLinePanel({ D, R, priv, done }: { D: RcData; R: Round; priv: Pri
 
 /** 家長：學校自己選「印通知單」或「傳 LINE 訊息」（2026-12 板橋）。要先在「線上頁與家長」勾「家長、專業人員也發連結」並更新線上內容 */
 function ParentPanel({ D, R, priv, busy, onPrint, onAdd }: { D: RcData; R: Round; priv: Priv; busy: boolean; onPrint(): void; onAdd(): void }) {
-  const noParent = !R.meets.some((m) => m.p.some((y) => y[1].split("、").includes("家長")));
+  const hasP = (m: Round["meets"][number]) => m.p.some((y) => y[1].split("、").includes("家長"));
+  const noParent = !R.meets.some(hasP);
+  // 發布後才加進來的學生（2026-12 板橋：新增學生名單後家長沒有連結）
+  const lack = noParent ? 0 : R.meets.filter((m) => !hasP(m) && IEP.stuOf(D, m.s)).length;
   const [mode, setMode] = useState<"" | "line">("");
   const host = IEP.hostLabel(D, R) || "";
   const parents = IEP.webPeople(D, R).filter(isParent);
@@ -426,6 +429,11 @@ function ParentPanel({ D, R, priv, busy, onPrint, onAdd }: { D: RcData; R: Round
             <Button size="sm" aria-expanded={mode === "line"} onClick={() => setMode(mode === "line" ? "" : "line")}>
               LINE 訊息
             </Button>
+            {lack > 0 && (
+              <Button size="sm" tone="primary" disabled={busy} onClick={onAdd}>
+                補上 {lack} 位學生的家長並產生連結
+              </Button>
+            )}
           </>
         )}
       </div>

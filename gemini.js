@@ -199,8 +199,10 @@ function buildBody(o){
   return body;
 }
 async function generate(o){
-  o=o||{};const model=o.model||getModel();
-  if(!model)throw E('model','還沒有選模型，請到「AI 設定」按「測試連線」或「重新整理模型清單」。');
+  o=o||{};let model=o.model||getModel();
+  // 這台電腦還沒選過模型（新版沒有「AI 設定」頁）：自動問一次清單、用建議的模型
+  if(!model){const r=await ensureModels({mode:o.mode,signal:o.signal});model=defaultModel(r.list);if(model)setModel(model);}
+  if(!model)throw E('model','找不到可以用的 Gemini 模型，請按「測試連線」再試一次。');
   const body=buildBody(o),wantJson=!!(o.schema||o.json),T=tp(o),opt=Object.assign({},o,{timeout:o.timeout||240000});
   let tries=o.retries==null?1:o.retries;
   const log=o.kind?e=>logAdd(Object.assign({kind:o.kind,model,mode:o.mode||getMode(),images:(o.images||[]).length,

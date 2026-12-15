@@ -37,6 +37,7 @@ r=await G.ensureModels();ok(r.fresh&&r.added.join()==='gemini-3-flash'&&r.remove
 ok(r.dropped==='gemini-2.5-pro'&&G.getModel()==='gemini-3-flash','選的模型下架了，改回建議的');
 queue=[res(200,{models:[mdl('gemini-3-flash')]})];r=await G.ensureModels({force:true});ok(r.fresh,'按重新整理時強制重問');
 
+G.setModel('');queue=[reply('好')];r=await G.generate({prompt:'x',retries:0});ok(r.text==='好'&&G.getModel()==='gemini-3-flash','這台電腦沒選過模型：自動用建議的（新版沒有「AI 設定」頁）');
 console.log('3. 錯誤換成白話');
 const err=async(q,code,re)=>{queue=[q];try{await G.generate({prompt:'x',retries:0});ok(false,code);}catch(e){ok(e.code===code&&(!re||re.test(e.message)),code+'：'+e.message);return e;}};
 await err(res(400,{error:{code:400,status:'INVALID_ARGUMENT',message:'API key not valid. Please pass a valid API key.',details:[{'@type':'type.googleapis.com/google.rpc.ErrorInfo',reason:'API_KEY_INVALID'}]}}),'key',/金鑰不正確/);
