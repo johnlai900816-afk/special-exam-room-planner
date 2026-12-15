@@ -233,7 +233,7 @@ export interface IepApi {
   notices(D: RcData, R: Round, opt?: { all?: boolean }): PersonSheet[];
   stuShow(s: Student | null, mode?: string): string;
   salute(name: string, role: string, teacher: boolean): string;
-  slipItems(D: RcData, R: Round, opt?: { all?: boolean; privacy?: string; only?: string[] }): SlipItem[];
+  slipItems(D: RcData, R: Round, opt?: { all?: boolean; privacy?: string; only?: string[]; noCm?: boolean }): SlipItem[];
   quickMeet(D: RcData, o: { sid: string; date: string; p: string; room?: string; kind?: string; host?: string; due?: string }): Round | null;
   token(n?: number): string;
   sha256hex(s: string): string;

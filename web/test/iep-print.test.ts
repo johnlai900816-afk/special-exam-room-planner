@@ -120,7 +120,7 @@ describe("開會通知（安排總表、每人一張和舊版一模一樣；小�
   for (const c of cases)
     it(`${c.nm}／裁 ${c.per}／${c.priv}／${c.all ? "含家長" : "只有老師"}`, () => {
       const old = outArea(oldRender(env, { pr: "notice", ...c }));
-      const now = noticesHtml(env.D, env.R, { ...(c as PrintOpt), host });
+      const now = noticesHtml(env.D, env.R, { ...(c as PrintOpt), host, cmToo: true }); // 和舊版比：舊版個管也印
       expect(now.length).toBeGreaterThan(200);
       if (c.nm !== "cut") return same(now, old);
       // 小單 2026-12 改版（板橋）：份數、每頁幾份和舊版一樣，拿掉回條、版面重排

@@ -3,13 +3,14 @@
    要印的東西只有一個預覽區（#outArea），列印時只印這裡（iep.css／globals.css 的列印規則）。
    寫入一律 useIep().edit（Repo.put 帶 rev）。 */
 import { Printer, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/components/Toast";
 import { Badge, Button, Card, Input, Select, cx } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet } from "@/lib/nx/iepPaper";
 import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
+import { cmMeetIds, cmOptions, inMeets } from "@/lib/nx/iepCm";
 import { blankSlipsHtml, noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { LUNCH, SlotGrid, StuPicker, cutLine, md, orderPs } from "./Create";
@@ -644,10 +645,11 @@ function Plan({ D, R, ed, onMatch }: { D: RcData; R: Round; ed(fn: (D: RcData, R
 }
 
 /** 開會通知的選項（③ 通知與直接開會共用） */
-export function NoticeOpts({ R, o, setO, per, setPer, children }: { R: Round; o: Omit<PrintOpt, "host" | "per">; setO(v: Omit<PrintOpt, "host" | "per">): void; per: Per; setPer(v: Per): void; children?: React.ReactNode }) {
+export function NoticeOpts({ R, o, setO, per, setPer, cm, children }: { R: Round; o: Omit<PrintOpt, "host" | "per">; setO(v: Omit<PrintOpt, "host" | "per">): void; per: Per; setPer(v: Per): void; cm?: ReactNode; children?: React.ReactNode }) {
   const io = useIep();
   return (
     <div className="no-print flex flex-wrap items-center gap-2">
+      {cm}
       <Select aria-label="印什麼" value={o.nm} onChange={(e) => setO({ ...o, nm: e.target.value as PrintOpt["nm"] })}>
         <option value="cut">小通知單</option>
         <option value="sum">安排總表</option>
@@ -675,6 +677,12 @@ export function NoticeOpts({ R, o, setO, per, setPer, children }: { R: Round; o:
           </label>
         </>
       )}
+      {o.nm !== "sum" && (
+        <label className="inline-flex min-h-10 items-center gap-1.5 text-sm">
+          <input type="checkbox" className="size-4" checked={!!o.cmToo} onChange={(e) => setO({ ...o, cmToo: e.target.checked })} />
+          個管自己也印
+        </label>
+      )}
       <label className="inline-flex items-center gap-1.5 text-sm text-mute">
         回條交回
         <Input type="date" disabled={io.ro} value={String(R.cdue || "")} onChange={(e) => io.edit(R.id, (_, r) => void (r.cdue = e.target.value))} />
@@ -692,6 +700,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
   const [per, setPer] = usePer();
   const [priv, setPriv] = useState<Priv>("full");
   const [only, setOnly] = useState(false);
+  const [cmF, setCmF] = useState("");
   const [no, setNo] = useState<Omit<PrintOpt, "host" | "per">>({ nm: "cut", priv: "full", all: false });
   const printNow = useRef(false);
   const outRef = useRef<HTMLDivElement>(null);
@@ -710,7 +719,8 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
   const html = useMemo(() => {
     if (!pr) return "";
     const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
-    const ppl = list.filter((o) => !only || !st.get(o.k));
+    const ids = cmMeetIds(D, R, cmF);
+    const ppl = list.filter((o) => (!only || !st.get(o.k)) && inMeets(o, ids));
     const paper = paperSet(D, R);
     if (pr === "blank") return blankSlipsHtml(D, { per, host, kind: R.kind });
     if (pr === "match") return matchHtml(D, R, matchRows(D, R, io.busyOf(D, R)), { host });
@@ -718,12 +728,24 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     if (pr === "parent") return parentSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
     if (pr === "paper") {
       // 有人選了紙本：只印那些人（家長沒發連結的也算）；沒人選：照舊每個人都印
-      const all = IEP.consolidate(D, R, { all: true }).filter((o) => !only || !st.get(o.k));
+      const all = IEP.consolidate(D, R, { all: true }).filter((o) => (!only || !st.get(o.k)) && inMeets(o, ids));
       const who = paper.size ? all.filter((o) => paper.has(o.k)) : ppl;
       return who.map((o) => paperHtml(D, R, o, { priv, host })).join("");
     }
-    return noticesHtml(D, R, { ...no, per, host });
-  }, [pr, D, R, list, only, per, priv, host, no, io]);
+    return noticesHtml(D, R, { ...no, per, host, cmK: cmF });
+  }, [pr, D, R, list, only, cmF, per, priv, host, no, io]);
+  const cms = cmOptions(D, R);
+  const cmSel =
+    cms.length > 1 ? (
+      <Select aria-label="只印哪位個管的學生" value={cmF} onChange={(e) => setCmF(e.target.value)}>
+        <option value="">全部個管</option>
+        {cms.map((c) => (
+          <option key={c.k} value={c.k}>
+            只印 {c.name} 個管的（{c.n} 位學生）
+          </option>
+        ))}
+      </Select>
+    ) : null;
   useEffect(() => {
     const el = outRef.current;
     if (!pr || !el) return;
@@ -754,14 +776,14 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
         </p>
       </Card>
       {adj && <Adjust D={D} R={R} ed={(fn) => void ed(fn)} />}
-      <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} onPrint={(w) => openPr(w)} />
+      <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} cmSel={cmSel} onPrint={(w) => openPr(w)} />
       <Answers D={D} R={R} ed={ed} />
       <Plan D={D} R={R} ed={ed} onMatch={() => openPr("match")} />
       <Card className="no-print" title={<H n="③">通知</H>}>
         {!fixed.length ? (
           <p className="text-sm text-mute">排好時間才能印通知</p>
         ) : (
-          <NoticeOpts R={R} o={no} setO={setNo} per={per} setPer={setPer}>
+          <NoticeOpts R={R} o={no} setO={setNo} per={per} setPer={setPer} cm={cmSel}>
             <Button onClick={() => openPr("notice")}>
               <Printer size={16} />
               預覽並印出

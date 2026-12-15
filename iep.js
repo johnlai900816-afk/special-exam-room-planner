@@ -404,7 +404,8 @@ function slipItems(D,R,opt){opt=opt||{};const out=[];
   const ms=R.meets.filter(m=>(!opt.only||opt.only.includes(m.id))&&m.at).slice()
     .sort((a,b)=>String(a.at).localeCompare(String(b.at))||String((stuOf(D,a.s)||{}).cls).localeCompare(String((stuOf(D,b.s)||{}).cls)));
   ms.forEach(m=>{const s=stuOf(D,m.s),cm=s&&s.caseMgr?pName(D,R,tKey(D,s.caseMgr)):'',t0=slotInfo(D,m.at);
-    m.p.slice().sort((a,b)=>ROLE_ORDER(a[1])-ROLE_ORDER(b[1])).forEach(x=>{const t=isTeacher(x[0]);if(!opt.all&&!t)return;
+    const cmK=s&&s.caseMgr?tKey(D,s.caseMgr):'';
+    m.p.slice().sort((a,b)=>ROLE_ORDER(a[1])-ROLE_ORDER(b[1])).forEach(x=>{const t=isTeacher(x[0]);if(!opt.all&&!t)return;if(opt.noCm&&cmK&&x[0]===cmK)return;
       const name=pName(D,R,x[0]);
       out.push({m,k:x[0],name,to:salute(name,x[1],t),role:x[1],req:!!x[2],stu:stuShow(s,opt.privacy),cm,kind:R.kind||KINDS[0],
         time:t0,room:m.room||R.place||'',due:R.cdue||'',host:hostLabel(D,R)});});});

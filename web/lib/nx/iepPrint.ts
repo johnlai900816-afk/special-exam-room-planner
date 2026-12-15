@@ -2,6 +2,7 @@
    和舊版 iep.js 畫面段落的 cut／slipC／notices／paper 產生一模一樣的 HTML（test/iep-print.test.ts 會拿舊版的輸出比對），
    樣式用 repo 根目錄的 iep.css（app/layout.tsx 匯入同一份），所以印出來和舊版一樣。
    QR 小單（slipQR：全寬、一張 A4 裁 3／4／6 份）也在這裡，components/iep/QrSlips.tsx 負責畫 QR。 */
+import { cmMeetIds } from "./iepCm";
 import { IEP, type PersonSheet, type Round, type SlipItem } from "../iep";
 import type { RcData } from "../types";
 
@@ -25,6 +26,10 @@ export interface PrintOpt {
   nm: "cut" | "sum" | "each";
   /** 承辦（舊版 host(R)：老師開的是老師姓名） */
   host: string;
+  /** 只印這位個管的學生（老師代號；空＝全部） */
+  cmK?: string;
+  /** 個管自己也印一張（2026-12 板橋：預設不用） */
+  cmToo?: boolean;
 }
 
 /** 一張 A4 裁成 n 份 */
@@ -55,9 +60,10 @@ export function slipC(D: RcData, x: SlipItem): string {
 /** 開會通知（#outArea 裡的內容） */
 export function noticesHtml(D: RcData, R: Round, o: PrintOpt): string {
   const ttl = E(D.title || "");
-  if (o.nm === "cut") return cut(IEP.slipItems(D, R, { all: o.all, privacy: o.priv }), o.per, (x) => slipC(D, x));
+  const ids = cmMeetIds(D, R, o.cmK || "");
+  if (o.nm === "cut") return cut(IEP.slipItems(D, R, { all: o.all, privacy: o.priv, only: ids ? [...ids] : undefined, noCm: !o.cmToo }), o.per, (x) => slipC(D, x));
   if (o.nm === "sum") {
-    const ms = R.meets.filter((m) => m.at).sort((a, b) => a.at!.localeCompare(b.at!));
+    const ms = R.meets.filter((m) => m.at && (!ids || ids.has(m.id))).sort((a, b) => a.at!.localeCompare(b.at!));
     return (
       '<div class="pg iepA4"><h2>' + ttl + "　" + E(R.kind || "IEP 會議") + "安排表</h2><table><tr><th>日期</th><th>時間</th><th>地點</th><th>學生</th><th>個管</th><th>出席人員</th></tr>" +
       ms
@@ -75,6 +81,11 @@ export function noticesHtml(D: RcData, R: Round, o: PrintOpt): string {
     );
   }
   return IEP.notices(D, R, { all: o.all })
+    .map((p: PersonSheet) => ({
+      ...p,
+      meets: p.meets.filter((x) => (!ids || ids.has(x.m.id)) && (o.cmToo || !x.s || !x.s.caseMgr || IEP.tKey(D, x.s.caseMgr) !== p.k)),
+    }))
+    .filter((p: PersonSheet) => p.meets.length > 0)
     .map(
       (p: PersonSheet) =>
         '<div class="pg iepA4"><h2>' + ttl + "　" + E(R.kind || "IEP 會議") + "開會通知</h2><p>" + E(IEP.salute(p.name, p.meets.map((x) => x.role).join("、"), p.teacher)) + " 您好：</p><p>下列會議時間已經排定，敬請準時出席。</p>" +

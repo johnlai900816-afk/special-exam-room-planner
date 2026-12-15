@@ -21,7 +21,7 @@ export const PRIV_OPTS: [Priv, string][] = [
   ["mask", "姓名遮字"],
 ];
 
-export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, setOnly, onPrint }: {
+export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, setOnly, cmSel, onPrint }: {
   D: RcData;
   R: Round;
   ro: boolean;
@@ -32,6 +32,8 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   setPriv(v: Priv): void;
   only: boolean;
   setOnly(v: boolean): void;
+  /** 只印哪位個管的學生（RoundPage 的選單；只有一位個管時是 null） */
+  cmSel?: ReactNode;
   onPrint(w: "qr" | "paper" | "parent"): void;
 }) {
   const x = useIepSource();
@@ -127,6 +129,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
           <div className="flex flex-wrap items-center gap-2">
             {pub ? (
               <>
+                {cmSel}
                 <Button tone="primary" onClick={() => onPrint("qr")}>
                   印 QR 小單
                 </Button>
