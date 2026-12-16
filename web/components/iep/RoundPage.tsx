@@ -11,6 +11,7 @@ import { pull, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet } from "@/lib/nx/iepPaper";
 import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
 import { cmMeetIds, cmOptions, inMeets } from "@/lib/nx/iepCm";
+import { matchTtHtml, matchTtPages } from "@/lib/nx/iepMatchTt";
 import { blankSlipsHtml, noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { LUNCH, SlotGrid, StuPicker, cutLine, md, orderPs } from "./Create";
@@ -24,7 +25,7 @@ import { useIep, useIepSource } from "./useIep";
 
 const SYM: Record<string, string> = { y: "○", n: "╳", m: "△" };
 const F = "text-[13px] text-mute";
-type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match" | "blank";
+type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match" | "blank" | "mtt";
 
 /** 一張幾份：和舊版同一個鍵（rc-iep-per），QR 小單與開會通知共用 */
 const PERKEY = "rc-iep-per";
@@ -491,7 +492,7 @@ function Answers({ D, R, ed }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Roun
 }
 
 /* ── ② 排定 ── */
-function Plan({ D, R, ed, onMatch }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round) => void | false): Promise<boolean>; onMatch(): void }) {
+function Plan({ D, R, ed, onMatch, onMatchTt, cmSel }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round) => void | false): Promise<boolean>; onMatch(): void; onMatchTt(): void; cmSel?: ReactNode }) {
   const io = useIep();
   const busy = useMemo(() => io.busyOf(D, R), [io, D, R]);
   const [un, setUn] = useState<Record<string, string>>({});
@@ -519,6 +520,10 @@ function Plan({ D, R, ed, onMatch }: { D: RcData; R: Round; ed(fn: (D: RcData, R
         <Button disabled={!R.meets.length} onClick={onMatch} title="不用等大家填：照課表找出個管、導師都沒課的節次，印給特教組">
           印共同空堂表
         </Button>
+        <Button disabled={!R.meets.length} onClick={onMatchTt} title="每位個管一張，像課表一樣：每個時段寫出大家都可以的學生，★＝已排定">
+          印媒合表（課表形式）
+        </Button>
+        {cmSel}
         <Button disabled={io.ro} onClick={() => (setUn({}), ed((_, r) => r.meets.forEach((m) => !m.pin && ((m.at = ""), (m.room = "")))))}>
           清除沒固定的
         </Button>
@@ -723,6 +728,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     const ppl = list.filter((o) => (!only || !st.get(o.k)) && inMeets(o, ids));
     const paper = paperSet(D, R);
     if (pr === "blank") return blankSlipsHtml(D, { per, host, kind: R.kind });
+    if (pr === "mtt") return matchTtHtml(D, R, matchTtPages(D, R, io.busyOf(D, R), cmF), { host });
     if (pr === "match") return matchHtml(D, R, matchRows(D, R, io.busyOf(D, R)), { host });
     if (pr === "qr") return qrSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { per, priv, host });
     if (pr === "parent") return parentSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
@@ -778,7 +784,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {adj && <Adjust D={D} R={R} ed={(fn) => void ed(fn)} />}
       <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} cmSel={cmSel} onPrint={(w) => openPr(w)} />
       <Answers D={D} R={R} ed={ed} />
-      <Plan D={D} R={R} ed={ed} onMatch={() => openPr("match")} />
+      <Plan D={D} R={R} ed={ed} onMatch={() => openPr("match")} onMatchTt={() => openPr("mtt")} cmSel={cmSel} />
       <Card className="no-print" title={<H n="③">通知</H>}>
         {!fixed.length ? (
           <p className="text-sm text-mute">排好時間才能印通知</p>
@@ -800,7 +806,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {pr && (
         <>
           <div className="ieppv no-print flex flex-wrap items-center gap-2">
-            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表", blank: "空白通知單" }[pr]}</b>
+            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表", blank: "空白通知單", mtt: "媒合表（課表形式）" }[pr]}</b>
             <span className="grow" />
             <Button tone="primary" onClick={() => drawQr(outRef.current).then(() => window.print())}>
               <Printer size={16} />
