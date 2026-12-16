@@ -116,11 +116,55 @@ table.iepgrid td button.bz{background:repeating-linear-gradient(135deg,var(--sun
 .pg.iepA4.mt table.mtl th,.pg.iepA4.mt table.mtl td{font-size:10pt;padding:2px 4px}
 .pg.iepA4.mt table.mtw{table-layout:fixed;break-inside:avoid;page-break-inside:avoid;margin:4px 0 6px}
 .pg.iepA4.mt table.mtw th,.pg.iepA4.mt table.mtw td{font-size:9.5pt;padding:2px 3px;line-height:1.3;vertical-align:top;text-align:left;word-break:normal}
+.pg.iepA4.mt .ms{break-inside:avoid;page-break-inside:avoid;margin:8px 0 10px}
+.pg.iepA4.mt .ms h3{font-size:12pt;margin:0 0 2px;font-weight:bold}
+.pg.iepA4.mt .ms h3 small{font-size:9.5pt;font-weight:normal;margin-left:8px}
+.pg.iepA4.mt .ms p{font-size:9.5pt;margin:0 0 2px}
+.pg.iepA4.mt table.mst th.d{width:11%}
+.pg.iepA4.mt table.mst td{text-align:center;vertical-align:middle}
+.pg.iepA4.mt table.mst td small{display:block;font-size:7.5pt;line-height:1.1}
+.pg.iepA4.mt table.mst td.bd{font-size:8pt;line-height:1.15;color:#000}
+.pg.iepA4.mt table.mst td.st{background:#000;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg.iepA4.mt table.mst td.ok{font-weight:bold}
 .pg.iepA4.mt table.mtw .c{display:inline-block;white-space:nowrap;margin-right:3px}
 .pg.iepA4.mt table.mtw th{text-align:center;vertical-align:middle}
 .pg.iepA4.mt table.mtw th.p{width:16%}
 .pg.iepA4.mt table.mtw .bz{font-size:8pt;font-weight:normal}
 .pg.iepA4.mt table.mtw td.no{background:repeating-linear-gradient(135deg,#fff 0 4px,#ccc 4px 5px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+/* 媒合（依學生月曆、依課表）— 畫面 */
+table.iepcal{border-collapse:separate;border-spacing:3px}
+table.iepcal th{font-size:12.5px;color:var(--mute);font-weight:600;white-space:nowrap;padding:1px 4px;text-align:center}
+table.iepcal th small{display:block;font-weight:normal;font-size:11px}
+table.iepcal tbody th{position:sticky;left:0;background:var(--card);text-align:right;z-index:1}
+table.iepcal tbody th small{display:inline;font-size:11.5px}
+table.iepcal td{padding:0}
+table.iepcal td.off{background:repeating-linear-gradient(135deg,var(--card) 0 4px,var(--line) 4px 5px);border-radius:8px;min-width:4.2rem}
+table.iepcal td button{width:4.6rem;min-height:38px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;line-height:1.15;padding:2px 3px;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+table.iepcal td button.ok{background:var(--ok-l);border-color:#a9cdb9;color:var(--ok);font-weight:700;font-size:15px}
+table.iepcal td button.maybe{background:var(--warn-l);border-color:#e8cf9f;color:var(--warn);font-weight:700}
+table.iepcal td button.bad{background:var(--bad-l);border-color:#e6b7ab;color:var(--bad)}
+table.iepcal td button.st{background:var(--ink);border-color:var(--ink);color:var(--card);font-weight:700;font-size:15px}
+table.iepcal td button.sel{outline:3px solid var(--blue,#2f6fde);outline-offset:1px}
+.ieplegend i.lg.ok{background:var(--ok-l);border-color:#a9cdb9}.ieplegend i.lg.maybe{background:var(--warn-l);border-color:#e8cf9f}.ieplegend i.lg.bad{background:var(--bad-l);border-color:#e6b7ab}.ieplegend i.lg.st{background:var(--ink);border-color:var(--ink)}
+span.ans{font-size:13px;padding:1px 8px;border-radius:999px;background:var(--card)}
+span.ans.y{background:var(--ok-l);color:var(--ok)}span.ans.n{background:var(--bad-l);color:var(--bad)}span.ans.m{background:var(--warn-l);color:var(--warn)}span.ans.u{color:var(--mute)}
+button.ansb{min-width:34px;min-height:32px;border:1px solid var(--line2);border-radius:8px;background:var(--card);font:inherit;font-size:14px;cursor:pointer}
+button.ansb:hover{background:var(--hover,var(--sunk))}
+table.iepwk{border-collapse:collapse;width:100%;min-width:640px;table-layout:fixed}
+table.iepwk th,table.iepwk td{border:1px solid var(--line);padding:3px;vertical-align:top;font-size:12.5px}
+table.iepwk thead th{background:var(--sunk);color:var(--mute);font-weight:600;text-align:center}
+table.iepwk tbody th{width:5.5rem;background:var(--sunk);color:var(--ink2);font-weight:600;text-align:center;vertical-align:middle}
+table.iepwk tbody th small{display:block;font-weight:normal;font-size:11px;color:var(--mute)}
+table.iepwk td.off{background:repeating-linear-gradient(135deg,var(--card) 0 4px,var(--line) 4px 5px)}
+table.iepwk button.chip{display:inline-block;margin:1px;padding:1px 6px;border-radius:999px;border:1px solid transparent;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+table.iepwk button.chip.ok{background:var(--ok-l);color:var(--ok);border-color:#a9cdb9}
+table.iepwk button.chip.maybe{background:var(--warn-l);color:var(--warn);border-color:#e8cf9f}
+table.iepwk button.chip.st{background:var(--ink);color:var(--card);font-weight:700}
+/* 調查頁的步驟分頁 */
+.ieptabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.ieptabs button{flex-shrink:0;display:flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--ink2);box-shadow:0 0 0 1px var(--line);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.ieptabs button[aria-selected=true]{background:var(--ink);color:var(--on-ink,#fff);font-weight:700;box-shadow:none}
+.ieptabs button small{font-size:12px;opacity:.75;font-weight:normal}
 @media print{
   .iepui{display:none!important}
   .pg.iepA4{page:iepP;width:auto;margin:0}

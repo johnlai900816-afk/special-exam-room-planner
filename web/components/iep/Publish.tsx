@@ -9,6 +9,7 @@ import { Badge, Button, Card, Note, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { closeOnline, publish, regen, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet, togglePaper } from "@/lib/nx/iepPaper";
+import { inMeets } from "@/lib/nx/iepCm";
 import { isParent, parentLineText, teacherLineText, type Per } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { useDrawQr } from "./QrSlips";
@@ -21,7 +22,7 @@ export const PRIV_OPTS: [Priv, string][] = [
   ["mask", "姓名遮字"],
 ];
 
-export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, setOnly, cmSel, onPrint }: {
+export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, setOnly, cmSel, ids = null, onPrint }: {
   D: RcData;
   R: Round;
   ro: boolean;
@@ -34,6 +35,8 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   setOnly(v: boolean): void;
   /** 只印哪位個管的學生（RoundPage 的選單；只有一位個管時是 null） */
   cmSel?: ReactNode;
+  /** 只看某位個管的學生（RoundPage 上面的「看」）；null＝全部 */
+  ids?: Set<string> | null;
   onPrint(w: "qr" | "paper" | "parent"): void;
 }) {
   const x = useIepSource();
@@ -41,6 +44,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   const [busyBtn, setBusyBtn] = useState(false);
   const ok = x.online && !ro;
   const list = IEP.webPeople(D, R);
+  const shown = list.filter((o) => inMeets(o, ids));
   const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
   const pub = (R.pub || []).length;
   const miss = [!R.due && "回覆期限", !R.slots.length && "時段", !R.meets.length && "學生"].filter(Boolean) as string[];
@@ -182,7 +186,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
             </div>
           </details>
         )}
-        {ok && pub > 0 && <TeacherLinePanel D={D} R={R} priv={priv} done={st} />}
+        {ok && pub > 0 && <TeacherLinePanel D={D} R={R} priv={priv} done={st} ids={ids} />}
         {ok && pub > 0 && (
           <ParentPanel
             D={D}
@@ -243,7 +247,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
               </tr>
             </thead>
             <tbody>
-              {list.map((o) => {
+              {shown.map((o) => {
                 const url = pub ? urlOf(R, o.k) : "";
                 return (
                   <FragmentRow key={o.k} open={qr === o.k && !!url} url={url}>
@@ -344,11 +348,11 @@ function FragmentRow({ children, open, url }: { children: ReactNode; open: boole
 }
 
 /** 老師（導師、任課…）的 LINE 訊息：點連結直接填，不用掃 QR（2026-12 板橋）。預設只列還沒填的 */
-function TeacherLinePanel({ D, R, priv, done }: { D: RcData; R: Round; priv: Priv; done: Map<string, string | undefined> }) {
+function TeacherLinePanel({ D, R, priv, done, ids }: { D: RcData; R: Round; priv: Priv; done: Map<string, string | undefined>; ids: Set<string> | null }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const host = IEP.hostLabel(D, R) || "";
-  const ppl = IEP.webPeople(D, R).filter((o) => !isParent(o));
+  const ppl = IEP.webPeople(D, R).filter((o) => !isParent(o) && inMeets(o, ids));
   const withUrl = ppl.map((o) => [o, urlOf(R, o.k)] as const).filter((y) => y[1]);
   const shown = withUrl.filter(([o]) => all || !done.get(o.k));
   const copy = (t: string, msg: string) => navigator.clipboard?.writeText(t).then(() => toast(msg), () => toast("沒辦法自動複製，請手動複製"));

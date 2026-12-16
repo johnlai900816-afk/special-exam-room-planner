@@ -2,11 +2,12 @@
    每位個管一張：一週一個表（星期一～五 × 節次，含午休），格子裡寫這個時段「必要出席的人都可以」的學生（班級座號）；
    已排定的加 ★。別場已經排在同一時段、用到同一位必要出席者的，那一格就不算（同一個人不能同時兩場）。
    最上面是這位個管的學生：已排的時間、還可以的時段數（少的排前面＝難媒合）、找不到時是誰卡住。 */
-import { IEP, type Round } from "../iep";
+import { IEP, type Busy as IBusy, type Round } from "../iep";
+import { axisOf, cellsOf, groupByCm, shortName, sumOf, takenOf } from "./iepCal";
 import type { RcData } from "../types";
 import { esc as E } from "./iepPrint";
 
-type Busy = Record<string, Record<string, string>>;
+type Busy = IBusy;
 const DOW = ["一", "二", "三", "四", "五"];
 
 export interface TtStu {
@@ -147,4 +148,49 @@ export function matchTtHtml(D: RcData, R: Round, pages: TtPage[], o: { host: str
     );
   };
   return pages.map(page).join("");
+}
+
+/* ── 媒合表（依學生，2026-12 板橋：「想看是誰不行，一個學生一個學生的」）──
+   一位學生一個表：列＝日期、欄＝節次（含午休）。格子：○＝必要的人都可以（括號是還沒回的）、寫名字＝那些人不行、★＝已排定、斜線＝沒有問這一節。 */
+export function matchStuHtml(D: RcData, R: Round, busy: Busy, o: { host: string; cmK?: string }): string {
+  const ax = axisOf(D, R);
+  const taken = takenOf(R);
+  const groups = groupByCm(D, R, R.meets).filter((g) => !o.cmK || g.cmK === o.cmK);
+  const md = (s: string) => IEP.fmtDate(s);
+  const one = (m: Round["meets"][number], cm: string) => {
+    const s = IEP.stuOf(D, m.s);
+    const cells = cellsOf(D, R, m, busy, taken);
+    const sm = sumOf(cells);
+    const req = m.p.filter((x) => x[2]).map((x) => IEP.pName(D, R, x[0]));
+    const head =
+      "<h3>" + E(IEP.stuLabel(s)) + '<small>個管 ' + E(cm) + "・必要出席：" + E(req.join("、")) + "</small></h3>" +
+      "<p>" + (m.at ? "★ 已排 " + E(IEP.slotInfo(D, m.at).label) + "　" : "") + "都可以 " + sm.ok + " 個時段" + (sm.maybe ? "・要再問 " + sm.maybe + " 個" : "") +
+      (!sm.ok && !sm.maybe && sm.block.length ? "・<b>常卡在：" + E(sm.block.join("、")) + "</b>" : "") + "</p>";
+    const rows = ax.dates
+      .map((d) => {
+        const tds = ax.ps
+          .map((p) => {
+            const c = cells.get(d + "|" + p.p);
+            if (!c) return '<td class="no"></td>';
+            if (c.star) return '<td class="st"><b>★ 排這節</b></td>';
+            if (c.cls === "bad") return '<td class="bd">' + E(c.bad.map(shortName).join("、")) + "</td>";
+            if (c.cls === "maybe") return '<td class="mb">○<small>（' + E(c.unk.map(shortName).join("、")) + " 未回）</small></td>";
+            return '<td class="ok">○' + (c.opt.length ? "<small>（" + E(c.opt.map(shortName).join("、")) + " 不行）</small>" : "") + "</td>";
+          })
+          .join("");
+        return '<tr><th class="d">' + E(md(d)) + "</th>" + tds + "</tr>";
+      })
+      .join("");
+    return '<div class="ms">' + head + '<table class="mtw mst"><tr><th class="d">日期</th>' + ax.ps.map((p) => "<th>" + E(p.name) + '<span class="bz">' + E(p.time) + "</span></th>").join("") + "</tr>" + rows + "</table></div>";
+  };
+  return groups
+    .map(
+      (g) =>
+        '<div class="pg iepA4 mt"><h2>' + E(D.title || "") + "　" + E(R.kind || "IEP 會議") + "媒合表（依學生）</h2>" +
+        '<p class="who">個管：<b>' + E(g.cm) + "</b>　（" + g.meets.length + " 位學生）</p>" +
+        '<p class="note">○＝必要出席的人都可以（括號：還沒回的、或邀請的人不行）；寫名字＝那些人不行（自己勾不行、有課、或同一時段已排別場）；★＝已排定；斜線＝沒有問這一節。</p>' +
+        g.meets.map((m) => one(m, g.cm)).join("") +
+        '<p class="sg">' + E(o.host || "特教組") + "</p></div>",
+    )
+    .join("");
 }
