@@ -275,26 +275,28 @@ service cloud.firestore {
         && str(incoming().teacherId, 60) && incoming().marks is map && incoming().marks.size() <= 80
         && optList('roster', 80) && optMap('info', 10);
     }
+    // json 上限 80 萬字（2026-12 板橋：140 人、168 個時段，全部填完約 49 萬，原本的 50 萬不夠）；文件上限 1 MiB，備註是中文也還放得下
     function iepShape() {
       return incoming().keys().hasOnly(['ord', 'name', 'due', 'stuIds', 'readers', 'json'].concat(META()))
         && ordOk() && str(incoming().name, 100) && str(incoming().due, 20)
         && incoming().stuIds is list && incoming().stuIds.size() <= 200
         && incoming().readers is list && incoming().readers.size() <= 200
-        && str(incoming().json, 500000);
+        && str(incoming().json, 800000);
     }
     // IEP 填空堂邀請：發起人（readers）寫公開的部分；被邀請的老師只寫 free、note、ansAt
-    function INV_ANS() { return ['free', 'note', 'ansAt']; }
+    // seen：老師送出時畫面上的時段（之後又加的時段＝要補填，2026-12 板橋）
+    function INV_ANS() { return ['free', 'note', 'ansAt', 'seen']; }
     function invShape(iid) {
       return incoming().keys().hasAll(['roundId', 'teacherId', 'readers', 'keys'])
         && incoming().keys().hasOnly(['roundId', 'teacherId', 'readers', 'name', 'round', 'kind', 'host', 'd1', 'd2', 'due',
-               'keys', 'ps', 'busy', 'stu', 'meets'].concat(INV_ANS()).concat(META()))
+               'keys', 'ps', 'busy', 'stu', 'meets', 'kat'].concat(INV_ANS()).concat(META()))
         && str(incoming().roundId, 60) && str(incoming().teacherId, 60) && iid == incoming().roundId + '_' + incoming().teacherId
         && incoming().readers is list && incoming().readers.size() <= 200
         && incoming()['keys'] is list && incoming()['keys'].size() <= 400
         && optStr('name', 100) && optStr('round', 100) && optStr('kind', 40) && optStr('host', 60)
         && optStr('d1', 20) && optStr('d2', 20) && optStr('due', 20)
-        && optList('ps', 30) && optMap('busy', 400) && optList('stu', 80) && optList('meets', 80)
-        && optList('free', 400) && optStr('note', 300) && (!('ansAt' in incoming()) || incoming().ansAt is number);
+        && optList('ps', 30) && optMap('busy', 400) && optMap('kat', 400) && optList('stu', 80) && optList('meets', 80)
+        && optList('free', 400) && optList('seen', 400) && optStr('note', 300) && (!('ansAt' in incoming()) || incoming().ansAt is number);
     }
     // 只給管理者／編輯的雜項文件：versions、lockLog、staff、exam/{eid}/private
     function blobShape() {

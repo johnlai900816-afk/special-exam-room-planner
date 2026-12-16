@@ -169,7 +169,13 @@ export function useIep() {
             toast("只能改自己開的調查");
             return false;
           }
+          const before = IEP.keysOf(R);
+          // 舊的調查單（這次更新前發布的）沒有線上表單簽章：把改之前的內容當作線上的，之後改了期限、時段、名單才會提醒「更新線上表單」
+          const sig0 = (R.pub || []).length && !R.psig ? IEP.pubSig(D, R) : "";
           if ((await fn(D, R)) === false) return false;
+          if (sig0 && !R.psig && (R.pub || []).length) R.psig = sig0;
+          // 新加的時段記下時間：讀回舊的線上回覆時，不會把他沒看過的時段當成「不行」
+          IEP.stampKeys(R, before, Date.now());
           let w: { rev: number; readers: string[] };
           try {
             w = await putRound(data, D, R);

@@ -52,6 +52,41 @@ const errOf=async p=>{try{await p;return null;}catch(e){return e.code||'?';}};
   // 讀回 app：applyWeb 照 pk 對回出席者
   const resp=db.S.get('iepResp/'+R.id+'/r/'+F.sha(kP));ok(I.applyWeb(R,par,{free:resp.free,note:resp.note,at:resp.at}),'app 抓回回覆後對得上是哪一位');
 
+  // 送出之後又加了時段（2026-12 板橋）：記下他看到的時段（seen），新加的不算「不行」
+  {const rT=db.S.get(rp);ok(Array.isArray(rT.seen)&&rT.seen.length===15,'舊版公開頁沒帶 seen：當作看到現在全部的時段');
+    const old=g.keys.slice();I.setRange(D,R,'2026-11-30','2026-12-04',['1','2','3','4']);
+    const add=I.keysOf(R).filter(k=>!old.includes(k));ok(add.length===5,'加了第 4 節：多 5 個時段');
+    for(const o of I.webPeople(D,R)){const d=I.publicDoc(D,R,o,{}),h=R.tokH[o.k];d.exp=d.expMs;delete d.expMs;d.r=R.id;d.pk=o.k;db.S.set('iepTok/'+h,d);}
+    // 老師的畫面還是舊的（沒有第 4 節）就送出
+    ok((await api.submit({k:kT,free:[old[2]],seen:old},{ip:'1.2.3.4'})).ok,'老師用舊畫面送出');
+    const r2=db.S.get(rp);ok(r2.seen.length===15&&!r2.seen.includes(add[0]),'只記他看到的 15 個時段');
+    ok(await errOf(api.submit({k:kT,free:[],seen:['x']},{ip:'1.2.3.4'}))==='invalid-argument','seen 格式不對拒絕');
+    ok((await api.submit({k:kT,free:[],seen:[add[0],'2099-01-01|1']},{ip:'1.2.3.4'})).ok&&db.S.get(rp).seen.join()===add[0],'seen 只收調查範圍內的時段');
+    ok((await api.submit({k:kT,free:[old[2]],seen:old},{ip:'1.2.3.4'})).ok,'（還原）');
+    const R3=JSON.parse(JSON.stringify(R)),t3=I.consolidate(D,R3,{all:true}).find(o=>o.k===tea.k);delete R3.web;delete R3.ans[tea.k];
+    ok(I.applyWeb(R3,t3,{free:r2.free,note:'',at:r2.at,seen:r2.seen})&&R3.ans[tea.k][old[0]]==='n'&&R3.ans[tea.k][old[2]]==='y'&&!(add[0] in R3.ans[tea.k]),'讀回 app：看過的記可／不可，沒看過的第 4 節留空');
+    const pg=I.progress(D,R3).people.find(o=>o.k===tea.k);ok(pg.done===''&&pg.more===5&&I.webMore(R3,t3)===5,'這位算「要補填 5 個新時段」，不算填好');
+    ok(/新增了 5 個時段/.test(I.remindText(D,R3,t3,'https://x.test/iep.html?k=1')),'提醒訊息請他補填新的時段');
+    // 家長（只能送一次）：之前送過、後來加了時段 → 可以再送一次，只收新的時段
+    const gp=await api.getSurvey({k:kP},{ip:'5.5.5.5'});ok(gp.resp&&gp.resp.seen&&gp.resp.seen.length===15&&gp.keys.length===20,'家長打開連結：看得到上次看過哪些時段');
+    ok((await api.submit({k:kP,free:[add[1],old[0]],seen:gp.keys},{ip:'5.5.5.5'})).ok,'家長補填新加的時段');
+    const rP=db.S.get('iepResp/'+R.id+'/r/'+F.sha(kP));
+    ok(rP.free.includes(g.keys[1])&&rP.free.includes(add[1])&&!rP.free.includes(old[0])&&rP.seen.length===20&&rP.n===2,'之前送的不變（偷改舊的不算），新的收進來');
+    ok(await errOf(api.submit({k:kP,free:[]},{ip:'5.5.5.5'}))==='failed-precondition','補填完又不能再送');
+    // 舊的回覆（上線前送的，沒有 seen）：用發布內容的 kat 推他沒看過哪些時段
+    const dbL=fakeDb(),apiL=F.makeIep({db:dbL,now:()=>T}),hP=F.sha(kP),hT=F.sha(kT);
+    R.kat={};add.forEach(k=>R.kat[k]=T-1000);
+    for(const o of I.webPeople(D,R)){const d=I.publicDoc(D,R,o,{}),h=R.tokH[o.k];d.exp=d.expMs;delete d.expMs;d.r=R.id;d.pk=o.k;dbL.S.set('iepTok/'+h,d);}
+    ok(dbL.S.get('iepTok/'+hP).kat&&Object.keys(dbL.S.get('iepTok/'+hP).kat).length===5,'發布內容帶著新時段加進來的時間');
+    dbL.S.set('iepResp/'+R.id+'/r/'+hP,{pk:par.k,who:'p',free:[old[0]],note:'',at:T-5000,n:1});
+    dbL.S.set('iepResp/'+R.id+'/r/'+hT,{pk:tea.k,who:'t',free:[old[0]],note:'',at:T-500,n:1});
+    const gL=await apiL.getSurvey({k:kP},{ip:'7.7.7.7'});ok(gL.resp.seen.length===15&&!('kat' in gL),'舊的回覆：推得出他看過 15 個（kat 不會傳到公開頁）');
+    ok((await apiL.getSurvey({k:kT},{ip:'7.7.7.8'})).resp.seen.length===20,'回覆比時段加進來晚：算看過');
+    ok((await apiL.submit({k:kP,free:[add[2],old[1]]},{ip:'7.7.7.7'})).ok,'舊的家長回覆也能補填新時段');
+    const rL=dbL.S.get('iepResp/'+R.id+'/r/'+hP);ok(rL.free.join()===[old[0],add[2]].join()&&rL.seen.length===20,'舊的不變、新的收進來');
+    delete R.kat;
+  }
+
   // 過期
   T=new Date(2026,11,6,0,0,1).getTime();
   ok(await errOf(api.getSurvey({k:kT},{ip:'1.2.3.4'}))==='not-found','過了期限（12/5 23:59:59）就打不開');

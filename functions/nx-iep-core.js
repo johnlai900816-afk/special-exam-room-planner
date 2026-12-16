@@ -14,7 +14,7 @@ const SLOT_RE = /^\d{4}-\d{2}-\d{2}\|[A-Za-z0-9_:\-]{1,20}$/;
 const PK_RE = /^[tnx]:[^/]{1,60}$/;
 const LIM = { keys: 400, stu: 80, days: 120, docs: 300 };
 /** 公開頁讀得到的欄位（和 iep-core.js PUBLIC 一樣；busy 只為了讀舊版發布的文件） */
-const PUBLIC = ['v', 'who', 'once', 'name', 'title', 'round', 'kind', 'd1', 'd2', 'due', 'host', 'keys', 'ps', 'busy', 'stu', 'keep'];
+const PUBLIC = ['v', 'who', 'once', 'name', 'title', 'round', 'kind', 'd1', 'd2', 'due', 'host', 'keys', 'ps', 'busy', 'stu', 'keep', 'kat'];
 /** 新版寫得進去的欄位：不收任何「有課」原因（busy）。寫入是整份覆蓋（merge:false），舊文件的 busy 也一起清掉 */
 const WRITE = PUBLIC.filter((k) => k !== 'busy');
 
@@ -41,6 +41,11 @@ function cleanDoc(d, now) {
   ['name', 'title', 'round', 'kind', 'd1', 'd2', 'due', 'host', 'keep'].forEach((k) => {
     if (out[k] !== undefined && !str(out[k], 300)) throw bad(k + ' 格式不對');
   });
+  // kat：時段加進來的時間 { 時段: 毫秒 }，只能是這份的時段（舊的回覆沒有 seen 時，iepSubmit 用來判斷他沒看過哪些時段）
+  if (out.kat !== undefined) {
+    const ks = new Set(out.keys);
+    if (!out.kat || typeof out.kat !== 'object' || Array.isArray(out.kat) || !Object.entries(out.kat).every(([k, v]) => ks.has(k) && typeof v === 'number' && v > 0)) throw bad('kat 格式不對');
+  }
   if (JSON.stringify(out).length > 60000) throw bad('內容太大');
   if (!str(d.pk, 64) || !PK_RE.test(d.pk)) throw bad('出席者代號不對');
   const exp = Number(d.expMs);

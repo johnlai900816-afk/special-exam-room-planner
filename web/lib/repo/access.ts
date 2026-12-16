@@ -39,7 +39,7 @@ export function visible(scope: RepoScope, R: TermRecords): TermRecords {
 const PRIV_TEACHER = ["privNote", "iepDate", "reviewDate", "certExp", "examSvc", "contacts"];
 const ATT_TEACHER = ["marks", "roster", "info"];
 /** 被邀請的老師自己填的欄位（發起人不能改這幾個） */
-export const INV_ANSWER = ["free", "note", "ansAt"];
+export const INV_ANSWER = ["free", "note", "ansAt", "seen"];
 
 function changedKeys(a: Record<string, unknown> | null, b: Record<string, unknown> | null): string[] {
   const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);

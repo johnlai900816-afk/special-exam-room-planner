@@ -16,6 +16,7 @@ import { IEP } from "@/lib/iep";
 import { NX } from "@/lib/legacy";
 import type { IepInviteDoc } from "@/lib/model";
 import { useQuery } from "@/lib/nx/hooks";
+import { invMore, invSeen } from "@/lib/nx/iepSync";
 import { useNx } from "@/lib/nx/session";
 import { ymd } from "@/lib/nx/today";
 import { revKey } from "@/lib/repo";
@@ -36,10 +37,13 @@ function InvCard({ v }: { v: IepInviteDoc }) {
   const ro = !x.writable("iep") || x.repo!.readOnly;
   const today = ymd(new Date());
   const keys = new Set(v.keys);
+  // 填過之後又加的時段：標「新」，請他補填
+  const more = invMore(v);
+  const seen = invSeen(v);
   const dates = [...new Set(v.keys.map((k) => k.split("|")[0]))].sort();
   const send = async () => {
     try {
-      await x.repo!.patch("iepInvite", NX.encId(id), { free: [...free].filter((k) => keys.has(k)), note: note.trim().slice(0, 300), ansAt: Date.now() }, x.data!.revs[revKey("iepInvite", NX.encId(id))]?.rev || 0);
+      await x.repo!.patch("iepInvite", NX.encId(id), { free: [...free].filter((k) => keys.has(k)), note: note.trim().slice(0, 300), ansAt: Date.now(), seen: [...v.keys] }, x.data!.revs[revKey("iepInvite", NX.encId(id))]?.rev || 0);
       toast("已送出：有空 " + free.size + " 節");
     } catch (e) {
       toast(failText(e));
@@ -50,7 +54,7 @@ function InvCard({ v }: { v: IepInviteDoc }) {
       <h3 className="mb-2 flex flex-wrap items-baseline gap-2 text-[17px] font-bold">
         {v.round || v.kind}
         <small className="text-sm font-normal text-mute">{[v.host, v.due ? IEP.fmtDate(v.due) + " 前" : ""].filter(Boolean).join("・")}</small>
-        {v.ansAt ? <Badge tone="ok">已填</Badge> : v.due && v.due < today ? <Badge tone="bad">已過期限</Badge> : null}
+        {v.ansAt && more ? <Badge tone="warn">新增了 {more} 個時段（標「新」的格子），請補填再按「更新」</Badge> : v.ansAt ? <Badge tone="ok">已填</Badge> : v.due && v.due < today ? <Badge tone="bad">已過期限</Badge> : null}
       </h3>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {v.stu.map((s, i) => (
@@ -78,13 +82,15 @@ function InvCard({ v }: { v: IepInviteDoc }) {
                   const k = d + "|" + p.id;
                   if (!keys.has(k)) return <td key={k} />;
                   const on = free.has(k);
+                  const nw = more > 0 && !seen.has(k);
                   return (
                     <td key={k}>
                       <button
                         type="button"
-                        className={cx("c", on ? "y" : "")}
+                        className={cx("c", on ? "y" : "", nw && "nw")}
                         aria-pressed={on}
-                        aria-label={IEP.fmtDate(d) + p.n}
+                        aria-label={IEP.fmtDate(d) + p.n + (nw ? "（新加的時段）" : "")}
+                        title={nw ? "新加的時段" : undefined}
                         disabled={ro}
                         onClick={() => {
                           const n = new Set(free);
@@ -93,7 +99,7 @@ function InvCard({ v }: { v: IepInviteDoc }) {
                           setFree(n);
                         }}
                       >
-                        {on ? "○" : ""}
+                        {on ? "○" : nw ? "新" : ""}
                       </button>
                     </td>
                   );

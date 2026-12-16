@@ -573,7 +573,7 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
                     <tr key={o.k}>
                       <td className="nm">
                         {o.name}
-                        {o.done ? <small className="ml-1 text-ok">{o.done === "web" ? "線上" : "紙本"}</small> : null}
+                        {o.done ? <small className="ml-1 text-ok">{o.done === "web" ? "線上" : "紙本"}</small> : o.more ? <small className="ml-1 text-warn">要補填新時段</small> : null}
                       </td>
                       {keys.map((k) => {
                         if (!ks.has(k)) return <td key={k} />;

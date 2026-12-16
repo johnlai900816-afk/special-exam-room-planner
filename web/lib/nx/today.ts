@@ -6,7 +6,7 @@ import type { AttendanceDoc, ExamPlaceDoc, IepInviteDoc } from "../model";
 import type { Board } from "../schedule";
 import { TEACH } from "../teach";
 import type { Period, RcData } from "../types";
-import { owedInvites, readyRounds, upcomingMeets, type Upcoming } from "./iepSync";
+import { invMore, owedInvites, readyRounds, upcomingMeets, type Upcoming } from "./iepSync";
 
 export const ST_NAME: Record<string, string> = { in: "已到", late: "遲到", leave: "請假", abs: "缺席" };
 
@@ -159,7 +159,12 @@ export function todos(x: TodayInput): Todo[] {
         if (miss) out.push({ kind: "att", text: s.p.name + " " + s.name + "：" + miss + " 人還沒點名", act: "點名", href: "/me/check/?p=" + encodeURIComponent(s.p.id) });
       });
   owedInvites(x.invites, tid, today).forEach((v) =>
-    out.push({ kind: "iep-owe", text: "IEP 時間調查「" + (v.round || v.kind) + "」還沒填" + (v.due ? "（" + md(v.due) + " 前）" : ""), act: "填空堂", href: "/me/iep/?tab=inv" }),
+    out.push({
+      kind: "iep-owe",
+      text: "IEP 時間調查「" + (v.round || v.kind) + "」" + (v.ansAt ? "新增了 " + invMore(v) + " 個時段，請補填" : "還沒填") + (v.due ? "（" + md(v.due) + " 前）" : ""),
+      act: "填空堂",
+      href: "/me/iep/?tab=inv",
+    }),
   );
   readyRounds(D, tid).forEach((R) => out.push({ kind: "iep-ready", text: "「" + (R.name || R.kind) + "」回覆齊了，可以排時間", act: "排定", href: "/me/iep/?tab=plan&r=" + encodeURIComponent(R.id) }));
   // 今天的監考（每一份段考一行；日期寫「12/1」或「2026/12/1」都算）

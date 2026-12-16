@@ -189,11 +189,26 @@ export function parentSlipsHtml(D: RcData, R: Round, people: PersonSheet[], urlO
   return h;
 }
 
+/** 填過、之後又加了時段：請他再點同一個連結補填新的（家長、老師的 LINE 訊息共用）；不用補填＝"" */
+function refillText(D: RcData, R: Round, o: PersonSheet, url: string, opt: Pick<PrintOpt, "host">, stu: string, cm: string, kind: string): string {
+  const more = IEP.webMore(R, o);
+  if (!more) return "";
+  return [
+    IEP.salute(o.name, o.meets.map((x) => x.role).join("、"), !!o.teacher) + "您好：",
+    "謝謝您之前填了 " + stu + " 的" + kind + "時間調查。後來新增了 " + more + " 個時段，",
+    "請再點一次下面同一個連結，點選新的時段（格子上有「新」字），" + (R.due ? "並於 " + IEP.fmtDate(R.due) + " 前" : "儘快") + "送出：",
+    url,
+    "有問題請找個管老師" + (cm ? " " + cm : "") + "。謝謝您！" + (opt.host ? "（" + opt.host + "）" : ""),
+  ].join("\n");
+}
+
 /** 給家長的 LINE 訊息（純文字，網址單獨一行，LINE 會變成可以點的連結） */
 export function parentLineText(D: RcData, R: Round, o: PersonSheet, url: string, opt: Pick<PrintOpt, "priv" | "host">): string {
   const kind = R.kind || "IEP 會議";
   const stu = [...new Set(o.meets.map((x) => IEP.stuShow(x.s, opt.priv)))].join("、");
   const cm = [...new Set(o.meets.map((x) => x.cm).filter(Boolean))].join("、");
+  const re = refillText(D, R, o, url, opt, stu, cm, kind);
+  if (re) return re;
   return [
     IEP.salute(o.name, o.meets.map((x) => x.role).join("、"), false) + "您好：",
     "我們要為 " + stu + " 召開 " + kind + "，討論孩子這學期的學習與需要的協助，誠摯邀請您參加。",
@@ -208,6 +223,8 @@ export function teacherLineText(D: RcData, R: Round, o: PersonSheet, url: string
   const kind = R.kind || "IEP 會議";
   const stu = [...new Set(o.meets.map((x) => IEP.stuShow(x.s, opt.priv)))].join("、");
   const cm = [...new Set(o.meets.map((x) => x.cm).filter(Boolean))].join("、");
+  const re = refillText(D, R, o, url, opt, stu, cm, kind);
+  if (re) return re;
   return [
     IEP.salute(o.name, o.meets.map((x) => x.role).join("、"), !!o.teacher) + "您好：",
     "資源班要為 " + stu + " 召開 " + kind + "，想請您撥空參加。",

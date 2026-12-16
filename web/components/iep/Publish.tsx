@@ -10,6 +10,7 @@ import { IEP, type Round } from "@/lib/iep";
 import { closeOnline, once, publish, pull, regen, syncKeys, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet, togglePaper } from "@/lib/nx/iepPaper";
 import { inMeets } from "@/lib/nx/iepCm";
+import { formStale } from "@/lib/nx/iepNext";
 import { isParent, parentLineText, teacherLineText, type Per } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { useDrawQr } from "./QrSlips";
@@ -45,12 +46,18 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   const ok = x.online && !ro;
   const list = IEP.webPeople(D, R);
   const shown = list.filter((o) => inMeets(o, ids));
-  const st = new Map(IEP.progress(D, R).people.map((o) => [o.k, o.done]));
+  const pg = IEP.progress(D, R);
+  const st = new Map(pg.people.map((o) => [o.k, o.done]));
+  // 填過、之後又加了時段還沒補填的格子數
+  const more = new Map(pg.people.map((o) => [o.k, o.more || 0]));
   const pub = (R.pub || []).length;
+  // 發布之後改了時段、名單或期限：大家手機上看到的還是舊的（舊的調查單沒有簽章＝不知道，不提醒）
+  const stale = formStale(D, R);
   const miss = [!R.due && "回覆期限", !R.slots.length && "時段", !R.meets.length && "學生"].filter(Boolean) as string[];
   const over = IEP.pubLimits(D, R);
   const noKey = pub ? list.filter((o) => R.tokH?.[o.k] && !urlOf(R, o.k)) : [];
-  const noKeyTodo = noKey.filter((o) => !st.get(o.k));
+  // 還沒填過的才需要換新連結（只是要補填新時段的，舊連結照樣能用）
+  const noKeyTodo = noKey.filter((o) => !st.get(o.k) && !more.get(o.k));
   const teachers = list.filter((o) => o.k.startsWith("t:"));
   const inv = Object.values(x.data.records.iepInvite).filter((v) => v.roundId === R.id);
   const qrRef = useDrawQr(qr);
@@ -121,6 +128,11 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
           </>
         )}
         {miss.length > 0 && <Note tone="warn">還沒填：{miss.join("、")}</Note>}
+        {ok && stale && miss.length === 0 && (
+          <Note tone="warn">
+            <b>您改過時段、名單或期限，大家手機上看到的還是舊的。</b>請按下面的「更新線上表單」。連結和 QR 都不會變，不用重發。更新好之後，已經填好的人打開連結會看到新加的時段標著「新」，再用 LINE 請他們補填（更新之前先不要傳）。
+          </Note>
+        )}
         {over.length > 0 && <Note tone="warn">{over.map((o) => IEP.pubLimitText(o)).join("；")}</Note>}
         {noKey.length > 0 && (
           <Note tone={noKeyTodo.length ? "warn" : "default"}>
@@ -198,7 +210,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                   <Copy size={15} />
                   複製全部連結
                 </Button>
-                <Button disabled={busyBtn || miss.length > 0 || over.length > 0} onClick={doPublish} title="改了學生、日期或節次之後按這裡，大家打開連結看到的才會是新的；連結和 QR 不會變">
+                <Button tone={stale ? "primary" : undefined} disabled={busyBtn || miss.length > 0 || over.length > 0} onClick={doPublish} title="改了學生、日期或節次之後按這裡，大家打開連結看到的才會是新的；連結和 QR 不會變">
                   更新線上表單
                 </Button>
                 <Button
@@ -323,8 +335,8 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                     </td>
                     <td className="px-2 py-2 text-mute">{o.meets.map((m) => IEP.stuShow(m.s, "cls")).join("、")}</td>
                     <td className="px-2 py-2 whitespace-nowrap">
-                      {st.get(o.k) ? <Badge tone="ok">已填</Badge> : "未填"}
-                      {st.get(o.k) && !ro && (
+                      {st.get(o.k) ? <Badge tone="ok">已填</Badge> : more.get(o.k) ? <Badge tone="warn">要補填 {more.get(o.k)} 個新時段</Badge> : "未填"}
+                      {(st.get(o.k) || more.get(o.k)) && !ro && (
                         <button
                           type="button"
                           className="ml-1 text-[12px] text-mute underline"
@@ -393,7 +405,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                             confirm("幫 " + o.name + " 換一個新連結？\n\n他手上的舊連結（含已經印好的 QR）會失效，換好之後要把新的連結或 QR 再給他一次。") &&
                             run(async () => {
                               // 已經填過的（例：測試亂填）：問要不要一起清掉，清掉才會變回「未填」、排時間也不會用到舊的
-                              const clr = !!st.get(o.k) && confirm(o.name + " 之前填過了。要一起清掉之前填的嗎？\n（清掉：變回「未填」，排時間不會用到舊的；不清：重填後新的會蓋過舊的）");
+                              const clr = !!(st.get(o.k) || more.get(o.k)) && confirm(o.name + " 之前填過了。要一起清掉之前填的嗎？\n（清掉：變回「未填」，排時間不會用到舊的；不清：重填後新的會蓋過舊的）");
                               const step = once((d, r) => regen(x.scope, d, r, [o.k]));
                               if (
                                 await onEdit(async (d, r) => {
@@ -476,7 +488,7 @@ function TeacherLinePanel({ D, R, priv, done, ids }: { D: RcData; R: Round; priv
               <div key={o.k} className="rounded-lg bg-sunk p-3">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
                   <b className="text-sm">{o.name}</b>
-                  {done.get(o.k) && <Badge tone="ok">已填</Badge>}
+                  {done.get(o.k) ? <Badge tone="ok">已填</Badge> : IEP.webMore(R, o) > 0 && <Badge tone="warn">要補填新時段</Badge>}
                   <Button size="sm" onClick={() => copy(t, "已複製")}>
                     <Copy size={15} />
                     複製

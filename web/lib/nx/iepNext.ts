@@ -15,6 +15,19 @@ export interface NextStep {
   alt?: { tab: IepTab; btn: string };
 }
 
+/** 線上表單是舊的（發布之後改了時段、名單或期限），要按「更新線上表單」。
+    期限過了、全部排好了就不用（也更新不了）；看不到全部學生的人（例：別位老師的學生）算不準，不提醒。
+    舊的調查單沒有簽章：看有沒有發布之後才加的時段（R.kat） */
+export function formStale(D: RcData, R: Round, now = Date.now()): boolean {
+  if (!(R.pub || []).length) return false;
+  if (R.due && IEP.expMs(R) < now) return false;
+  if (R.meets.length && R.meets.every((m) => m.at)) return false;
+  if (R.meets.some((m) => !IEP.stuOf(D, m.s))) return false;
+  if (R.psig) return R.psig !== IEP.pubSig(D, R);
+  const t = R.pubAt || 0;
+  return Object.values(R.kat || {}).some((v) => +v > t);
+}
+
 export function nextStep(D: RcData, R: Round, o: { online: boolean; ids?: Set<string> | null; now?: number }): NextStep {
   const ids = o.ids || null;
   const now = o.now ?? Date.now();
@@ -40,16 +53,20 @@ export function nextStep(D: RcData, R: Round, o: { online: boolean; ids?: Set<st
     return o.online
       ? { tone: "todo", text: "下一步：發布連結。系統會幫每位老師、家長各做一個自己的連結和 QR，再用 LINE 傳給他們或印出來。", tab: "pub", btn: "去發布" }
       : { tone: "todo", text: "下一步：印紙本時段表給每個人填，收回來再登錄。", tab: "pub", btn: "去印紙本" };
+  // 發布之後改了時段、名單或期限：手機上看到的還是舊的，先更新（舊的調查單沒有簽章＝不知道，不提醒）
+  if (o.online && formStale(D, R, now))
+    return { tone: "todo", text: "您改過時段、名單或期限，大家手機上看到的還是舊的。請到「發布」按「更新線上表單」（連結和 QR 不會變）。", tab: "pub", btn: "去更新" };
   const pg = IEP.progress(D, R);
   const ppl = pg.people.filter((p) => inMeets(p, ids));
   const left = ppl.filter((p) => !p.done).length;
+  const refill = ppl.filter((p) => !p.done && (p.more || 0) > 0).length;
   const ready = pg.meets.filter((y) => (!ids || ids.has(y.m.id)) && y.ready && !y.m.at).length;
   const over = !!R.due && IEP.expMs(R) < now;
   if (left && !over)
     return {
       tone: "wait",
       text:
-        "等大家填：還有 " + left + " 人沒填（" + IEP.fmtDate(R.due) + " 截止）。可以用 LINE 再傳一次給還沒填的人。" +
+        "等大家填：還有 " + left + " 人沒填" + (refill ? "（其中 " + refill + " 人是之前填過、要補填新加的時段）" : "") + "（" + IEP.fmtDate(R.due) + " 截止）。可以用 LINE 再傳一次給還沒填的人。" +
         (ready ? "已經有 " + ready + " 位學生的出席者都填好了，可以先排。" : ""),
       tab: "pub",
       btn: "提醒還沒填的人",

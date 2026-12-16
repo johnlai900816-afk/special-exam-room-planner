@@ -293,6 +293,10 @@ describe("IEP：老師自己開的調查、填空堂邀請、線上回覆（新�
     const R = { ord: 1, name: "我的", due: "", stuIds: ["s1"], readers: ["r1"], json: "{}" };
     await assertSucceeds(setDoc(doc(r1(), T + "/iep/m1"), { ...R, ...stamp("uR1", 1) }));
     await assertFails(setDoc(doc(r1(), T + "/iep/m2"), { ...R, readers: ["r2"], ...stamp("uR1", 1) }));
+    // 調查單大小上限 80 萬字（2026-12 板橋：140 人填完約 49 萬）
+    await assertSucceeds(setDoc(doc(r1(), T + "/iep/m3"), { ...R, json: JSON.stringify({ x: "x".repeat(790000) }), ...stamp("uR1", 1) }));
+    await assertFails(setDoc(doc(r1(), T + "/iep/m4"), { ...R, json: JSON.stringify({ x: "x".repeat(800001) }), ...stamp("uR1", 1) }));
+    await assertSucceeds(deleteDoc(doc(r1(), T + "/iep/m3")));
     await assertSucceeds(deleteDoc(doc(r1(), T + "/iep/m1")));
     // 不是 reader 的不能刪；有別的 reader（別位個管）也不能刪
     await assertFails(deleteDoc(doc(r1(), T + "/iep/r1")));
@@ -315,6 +319,13 @@ describe("IEP：老師自己開的調查、填空堂邀請、線上回覆（新�
     await assertFails(updateDoc(doc(k1(), T + "/iepInvite/r1_k1"), { keys: ["2026-12-02|1"], ...stamp("uK1", 3) }));
     await assertFails(updateDoc(doc(r2(), T + "/iepInvite/r1_k1"), { free: [], ...stamp("uR2", 3) }));
     await assertSucceeds(updateDoc(doc(r2(), T + "/iepInvite/r1_k1"), { due: "2026-12-02", ...stamp("uR2", 3) }));
+    // 老師送出時記下畫面上的時段（seen）：自己可以寫、發起人不能改
+    await assertSucceeds(updateDoc(doc(k1(), T + "/iepInvite/r1_k1"), { free: [], ansAt: 6, seen: ["2026-12-01|1"], ...stamp("uK1", 4) }));
+    await assertFails(updateDoc(doc(r2(), T + "/iepInvite/r1_k1"), { seen: [], ...stamp("uR2", 5) }));
+    await assertFails(updateDoc(doc(k1(), T + "/iepInvite/r1_k1"), { seen: "x", ...stamp("uK1", 5) }));
+    // kat（時段加進來的時間）：發起人寫、被邀請的老師不能改
+    await assertSucceeds(updateDoc(doc(r2(), T + "/iepInvite/r1_k1"), { kat: { "2026-12-01|1": 5 }, ...stamp("uR2", 5) }));
+    await assertFails(updateDoc(doc(k1(), T + "/iepInvite/r1_k1"), { kat: {}, ...stamp("uK1", 6) }));
     await assertSucceeds(getDocs(query(collection(r2(), T + "/iepInvite"), where("readers", "array-contains", "r2"))));
     await assertFails(deleteDoc(doc(k1(), T + "/iepInvite/r1_k1")));
     await assertSucceeds(deleteDoc(doc(r2(), T + "/iepInvite/r1_k1")));

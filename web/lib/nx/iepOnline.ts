@@ -67,6 +67,7 @@ export async function publish(scope: RepoScope, D: RcData, R: Round): Promise<nu
   const local = localTokens(R.id);
   const list = IEP.ensureTokens(D, R, local);
   saveTokens(R.id, local);
+  const sig = IEP.pubSig(D, R);
   const docs = list.map((o) => ({ h: R.tokH![o.k], doc: { ...IEP.publicDoc(D, R, o), pk: o.k } }));
   const kept = new Set(docs.map((d) => d.h));
   const drop = (R.pub || []).filter((h) => !kept.has(h));
@@ -80,6 +81,7 @@ export async function publish(scope: RepoScope, D: RcData, R: Round): Promise<nu
   saveTokens(R.id, local);
   R.pub = [...kept];
   R.pubAt = Date.now();
+  R.psig = sig;
   return list.length;
 }
 
@@ -102,16 +104,22 @@ export async function regen(scope: RepoScope, D: RcData, R: Round, keys: string[
 /** 要連線的步驟（發布、換連結、結束）只做一次：存檔被搶先、用新資料重做時（useIep 的 edit），
     不再連一次，把第一次做完的連結狀態（tokH、pub、pubAt）套到新的 R 上 */
 export function once<T>(step: (D: RcData, R: Round) => Promise<T>): (D: RcData, R: Round) => Promise<T> {
-  let done: { v: T; tokH: Record<string, string>; pub: string[]; pubAt?: number } | null = null;
+  let done: { v: T; tokH: Record<string, string>; pub: string[]; pubAt?: number; psig?: string; sigSet: boolean } | null = null;
   return async (D, R) => {
     if (done) {
       R.tokH = { ...done.tokH };
       R.pub = [...done.pub];
       if (done.pubAt != null) R.pubAt = done.pubAt;
+      // 簽章只在這一步改了它時才套（換連結不動簽章：別台剛更新的不要蓋回舊的）
+      if (done.sigSet) {
+        if (done.psig != null) R.psig = done.psig;
+        else delete R.psig;
+      }
       return done.v;
     }
+    const sig0 = R.psig;
     const v = await step(D, R);
-    done = { v, tokH: { ...(R.tokH || {}) }, pub: [...(R.pub || [])], pubAt: R.pubAt };
+    done = { v, tokH: { ...(R.tokH || {}) }, pub: [...(R.pub || [])], pubAt: R.pubAt, psig: R.psig, sigSet: R.psig !== sig0 };
     return v;
   };
 }
@@ -121,6 +129,7 @@ export async function closeOnline(scope: RepoScope, R: Round): Promise<void> {
   if ((R.pub || []).length) await callNx("nxIepClose", { sid: scope.sid, termId: scope.termId, roundId: R.id });
   R.pub = [];
   R.tokH = {};
+  delete R.psig;
   dropTokens(R.id);
 }
 
@@ -133,10 +142,10 @@ export async function pull(scope: RepoScope, D: RcData, R: Round): Promise<numbe
   const rs = await getDocs(collection(fb.db, `schools/${scope.sid}/terms/${scope.termId}/iep/${R.id}/responses`));
   let n = 0;
   rs.forEach((d) => {
-    const x = d.data() as { pk?: string; free?: string[]; note?: string; at?: { toMillis?: () => number } | number };
+    const x = d.data() as { pk?: string; free?: string[]; note?: string; at?: { toMillis?: () => number } | number; seen?: string[] };
     const o = by.get(String(x.pk || ""));
     const at = x.at && typeof x.at === "object" && x.at.toMillis ? x.at.toMillis() : +(x.at as number) || 0;
-    if (o && IEP.applyWeb(R, o, { free: x.free || [], note: x.note || "", at })) n++;
+    if (o && IEP.applyWeb(R, o, { free: x.free || [], note: x.note || "", at, seen: Array.isArray(x.seen) ? x.seen : null })) n++;
   });
   return n;
 }

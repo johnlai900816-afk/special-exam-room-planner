@@ -59,6 +59,8 @@ export function inviteDocs(D: RcData, R: Round, readers: string[], busy?: Busy):
       busy: {},
       stu: p.stu,
       meets,
+      // 時段加進來的時間：舊的回覆沒有 seen 時，用來看他沒看過哪些時段
+      ...(p.kat ? { kat: p.kat } : {}),
     };
   });
   return out;
@@ -66,7 +68,7 @@ export function inviteDocs(D: RcData, R: Round, readers: string[], busy?: Busy):
 
 /** 發起人要寫的邀請：新增／內容變了的（保留對方的回覆欄位），和要刪掉的（不再被邀請） */
 export function inviteWrites(want: Record<string, IepInviteDoc>, have: Record<string, IepInviteDoc>, roundId: string) {
-  const ANS = ["free", "note", "ansAt"];
+  const ANS = ["free", "note", "ansAt", "seen"];
   const pub = (d: IepInviteDoc) => NX.canon(Object.fromEntries(Object.entries(d).filter(([k]) => !ANS.includes(k))));
   const set: { id: string; data: IepInviteDoc; isNew: boolean }[] = [];
   Object.entries(want).forEach(([id, d]) => {
@@ -92,15 +94,29 @@ export function mergeInvites(D: RcData, R: Round, invites: Record<string, IepInv
   Object.values(invites).forEach((v) => {
     if (v.roundId !== R.id || !v.ansAt || !Array.isArray(v.free)) return;
     const o = ppl.get("t:" + v.teacherId);
-    if (o && IEP.applyWeb(R, o, { free: v.free, note: v.note || "", at: v.ansAt })) n++;
+    if (o && IEP.applyWeb(R, o, { free: v.free, note: v.note || "", at: v.ansAt, seen: Array.isArray(v.seen) ? v.seen : null, via: "inv" })) n++;
   });
   return n;
 }
 
-/** 我還沒填、期限還沒過的邀請 */
+/** 填過之後又加的時段（還沒看過的）有幾個；舊的回覆沒記 seen＝0 */
+export function invMore(v: IepInviteDoc): number {
+  if (!v.ansAt) return 0;
+  const seen = invSeen(v);
+  return v.keys.filter((k) => !seen.has(k)).length;
+}
+
+/** 他送出時看到的時段：有 seen 用 seen；舊的回覆沒有，用 kat 推（比他送出晚加的＝沒看過）；都沒有＝當作全看過 */
+export function invSeen(v: IepInviteDoc): Set<string> {
+  if (Array.isArray(v.seen)) return new Set(v.seen);
+  const kat = v.kat || {};
+  return new Set(v.keys.filter((k) => !(+kat[k] > (v.ansAt || 0))));
+}
+
+/** 我還沒填（或填過、之後又加了時段）、期限還沒過的邀請 */
 export function owedInvites(invites: Record<string, IepInviteDoc>, tid: string, today: string): IepInviteDoc[] {
   return Object.values(invites)
-    .filter((v) => v.teacherId === tid && !v.ansAt && v.keys.length && (!v.due || v.due >= today))
+    .filter((v) => v.teacherId === tid && (!v.ansAt || invMore(v) > 0) && v.keys.length && (!v.due || v.due >= today))
     .sort((a, b) => String(a.due || "~").localeCompare(String(b.due || "~")));
 }
 

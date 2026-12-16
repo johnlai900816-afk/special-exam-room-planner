@@ -49,6 +49,11 @@ describe("發布內容", () => {
     expect(() => C.cleanDoc({ ...doc, keys: ["../x"] }, now)).toThrow(/節次/);
     expect(() => C.cleanDoc({ ...doc, pk: "zz" }, now)).toThrow(/代號/);
     expect(() => C.cleanDoc({ ...doc, who: "a" }, now)).toThrow(/who/);
+    // kat：只能是這份的時段、值是時間
+    expect(C.cleanDoc({ ...doc, kat: { [doc.keys[0]]: 5 } }, now).out.kat).toEqual({ [doc.keys[0]]: 5 });
+    expect(() => C.cleanDoc({ ...doc, kat: { "2099-01-01|1": 5 } }, now)).toThrow(/kat/);
+    expect(() => C.cleanDoc({ ...doc, kat: { [doc.keys[0]]: "x" } }, now)).toThrow(/kat/);
+    expect(() => C.cleanDoc({ ...doc, kat: [1] }, now)).toThrow(/kat/);
   });
 });
 

@@ -493,11 +493,29 @@ function publicDoc(D,R,o,busy){const keys=o.keys;
   return {v:1,who:o.teacher?'t':'p',once:o.teacher?0:1,name:salute(o.name,role,o.teacher),title:String(D.title||''),round:String(R.name||''),kind:String(R.kind||KINDS[0]),
     d1:R.d1||'',d2:R.d2||'',due:R.due||'',host:hostLabel(D,R),keys:keys.slice(),ps,
     stu:o.meets.map(x=>({c:stuShow(x.s,R.priv==='mask'?'mask':'cls'),r:x.role,q:x.req?1:0,cm:x.cm})),
-    keep:String(R.keep||'會議時間排定後由特教組刪除，最晚保留到本學期結束'),expMs:expMs(R)};}
+    keep:String(R.keep||'會議時間排定後由特教組刪除，最晚保留到本學期結束'),expMs:expMs(R),...katOf(R,keys)};}
+// 這些時段什麼時候加進來的（只放有記的）：舊的回覆沒有 seen 時，伺服器用它判斷哪些時段他沒看過（2026-12 板橋）
+function katOf(R,keys){const kat=R.kat||{},o={};keys.forEach(k=>{if(+kat[k]>0)o[k]=+kat[k];});return Object.keys(o).length?{kat:o}:{};}
 // 讀回老師在手機上送出的回覆：勾的節次＝可，沒勾的＝不可；只收比上次新的
+// 只記他填的時候看得到的時段（2026-12 板橋）：送出之後才加的、或他的表單還沒更新的時段留空＝還沒填，不要當成「不行」。
+// resp.seen＝他看到的時段（新版公開頁、填空堂會帶）；沒有的（舊的回覆）看 R.kat：時段加進來的時間比他送出的時間晚就跳過
 function applyWeb(R,o,resp){if(!resp||!resp.at||!Array.isArray(resp.free))return false;R.web=R.web||{};const prev=R.web[o.k];
-  if(prev&&prev.at>=resp.at)return false;const free=new Set(resp.free.map(String));
-  o.keys.forEach(k=>record(R,o.k,k,free.has(k)?'y':'n'));R.web[o.k]={at:+resp.at,note:String(resp.note||'').slice(0,300)};return true;}
+  if(prev&&prev.at>=resp.at)return false;const free=new Set(resp.free.map(String)),kat=R.kat||{},
+    seen=Array.isArray(resp.seen)?new Set(resp.seen.map(String)):null;
+  o.keys.forEach(k=>{if(free.has(k)){record(R,o.k,k,'y');return;}
+    if(seen?!seen.has(k):(+kat[k]||0)>+resp.at)return;record(R,o.k,k,'n');});
+  R.web[o.k]={at:+resp.at,note:String(resp.note||'').slice(0,300)};if(resp.via==='inv')R.web[o.k].via='inv';return true;}
+// 時段什麼時候加進來的（R.kat＝{時段: 毫秒}）：改調查單之前的時段 before，改完新多出來的記現在的時間、拿掉的刪掉。
+// 還沒發布、也沒有填空堂時不用記（沒有人填過線上）
+function stampKeys(R,before,now){if(!(R.pub||[]).length&&!R.inv&&!R.kat)return;const cur=keysOf(R),b=new Set(before||[]),c=new Set(cur),kat=R.kat||{};
+  cur.forEach(k=>{if(!b.has(k))kat[k]=+now||Date.now();});Object.keys(kat).forEach(k=>{if(!c.has(k))delete kat[k];});
+  if(Object.keys(kat).length)R.kat=kat;else delete R.kat;}
+// 線上表單的內容簽章：發布時存在 R.psig；之後改了時段、名單、期限，簽章就不一樣＝大家手機上看到的是舊的，要按「更新線上表單」
+// 照出席者代號排（不用中文排序：不同手機的排序結果可能不一樣）
+function pubSig(D,R){let h=5381;const str=JSON.stringify(webPeople(D,R).slice().sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0).map(o=>{const p=publicDoc(D,R,o);delete p.expMs;return [o.k,p];}));
+  for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+str.length.toString(36);}
+// 用同一個連結補填：線上填過、但之後又加了時段、還沒補填的格子數（0＝不用補；在系統「填空堂」填的不算，他到填空堂補）
+function webMore(R,o){const w=R.web&&R.web[o.k];if(!w||w.clr||w.via==='inv')return 0;const a=R.ans[o.k]||{};return o.keys.filter(k=>!a[k]).length;}
 // 清掉一個人的回覆（例：測試亂填、重新產生連結後要重填）：時間記在舊回覆後一點，舊的那份不會再被讀回來；重填的比較新，照樣收
 function clearWeb(R,pk){R.web=R.web||{};const prev=R.web[pk];R.web[pk]={at:(prev?+prev.at||0:0)+1,note:'',clr:1};if(R.ans)delete R.ans[pk];}
 // 公開頁用的格子：每一天一列，每節一格
@@ -506,15 +524,19 @@ function webGrid(doc,free){const keys=new Set(doc.keys||[]),dates=[...new Set((d
 // 預設勾起來的：上次送出的那些；沒送過一律不勾，讓老師自己點有空的節次
 function webInit(doc){return new Set(Array.isArray(doc.free)?doc.free:[]);}
 // 回覆情形：誰填了（線上或紙本）、哪幾場必要的人都回了
+// 線上填過、但之後加了時段還沒補填的（o.more＞0）不算填好：會出現在「還沒填」、可以再提醒他
 function progress(D,R){const list=consolidate(D,R,{all:true}),done=new Map();
-  list.forEach(o=>{const w0=R.web&&R.web[o.k],web=w0&&!w0.clr?w0:null,a=R.ans[o.k]||{},paper=o.keys.length&&o.keys.every(k=>a[k]);done.set(o.k,web?'web':paper?'paper':'');o.done=done.get(o.k);o.at=web?web.at:0;o.note=web?web.note:'';});
+  list.forEach(o=>{const w0=R.web&&R.web[o.k],web=w0&&!w0.clr?w0:null,a=R.ans[o.k]||{},full=o.keys.every(k=>a[k]),paper=o.keys.length&&full;
+    o.more=web&&!full?o.keys.filter(k=>!a[k]).length:0;done.set(o.k,web&&full?'web':paper?'paper':'');o.done=done.get(o.k);o.at=web?web.at:0;o.note=web?web.note:'';});
   const meets=R.meets.map(m=>{const wait=m.p.filter(x=>x[2]&&!done.get(x[0])).map(x=>pName(D,R,x[0]));return {m,ready:!wait.length,wait};});
   return {people:list,meets,ready:meets.filter(x=>x.ready).length};}
-function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0];
+function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0],more=webMore(R,o);
+  if(more)return salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：IEP 會議時間調查'+(first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'')+
+    '新增了 '+more+' 個時段，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'再打開下面同一個連結，點選新的時段（標「新」的格子）後送出：\n'+url+'\n謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');
   return salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：提醒您填寫 IEP 會議時間調查'+(first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'')+
     '，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'打開下面的連結，點選您可以參加的節次：\n'+url+'\n謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');}
 
-const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,clearWeb,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
+const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,clearWeb,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,stampKeys,pubSig,webMore,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
   tKey,pName,isTeacher,stuOf,stuLabel,key,splitKey,keysOf,slotInfo,fmtDate,dateRange,genSlots,sortSlots,overlap,ctxOf,busyOf,weekBusy,
   record,fillRest,status,cycle,meetSlots,consolidate,grid,rank,schedule,applyPlan,conflicts,crossConflicts,notices,
   hostId,hostLabel,mineStu,ownRounds,canEdit,invited,addMeetAs,newRoundAs,selfAnswer,

@@ -16,6 +16,8 @@
 .iepnote{flex:1;min-width:0}
 table.iepme td button.c{width:44px;height:40px}
 table.iepme th{white-space:nowrap}
+/* 填過之後又加的時段（請補填） */
+table.iepme td button.c.nw{outline:2px dashed #c2410c;outline-offset:-4px;color:#c2410c;font-size:12px;font-weight:700}
 .iepf{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;max-width:720px}
 .iepf>span{color:var(--mute);font-size:13px;white-space:nowrap}
 .iepf input[type=text],.iepf input[type=date],.iepf select{padding:6px 9px;max-width:100%}

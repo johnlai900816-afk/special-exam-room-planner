@@ -41,7 +41,8 @@ export interface Round {
   ppl: Record<string, { n: string; r: string; s: string }>;
   ans: Record<string, Record<string, string>>;
   meets: Meet[];
-  web?: Record<string, { at: number; note: string; clr?: 1 }>;
+  /** via：inv＝在系統「填空堂」填的（不是用連結） */
+  web?: Record<string, { at: number; note: string; clr?: 1; via?: "inv" }>;
   tokH?: Record<string, string>;
   /** 要紙本、不要 QR 的人（出席者代號）：印 QR 小單時跳過，印紙本時段表只印這些人（2026-12 板橋） */
   paper?: string[];
@@ -55,6 +56,10 @@ export interface Round {
   forceT?: Record<string, string[]>;
   /** 承辦有課的節次也問 */
   inclBusy?: number;
+  /** 時段加進來的時間 { 時段: 毫秒 }（發布後才記；讀回舊的線上回覆時，比回覆晚加的時段不算「不行」） */
+  kat?: Record<string, number>;
+  /** 發布時線上表單內容的簽章（IEP.pubSig）：和現在的不一樣＝要按「更新線上表單」 */
+  psig?: string;
   [k: string]: unknown;
 }
 export interface SlotInfo {
@@ -87,6 +92,8 @@ export interface PersonSheet {
   busy: Record<string, string>;
   answered: number;
   done?: "" | "web" | "paper";
+  /** 線上填過、但之後加了時段還沒補填的格子數 */
+  more?: number;
   at?: number;
   note?: string;
 }
@@ -141,6 +148,8 @@ export interface PublicDoc {
   stu: { c: string; r: string; q: number; cm: string }[];
   keep: string;
   expMs: number;
+  /** 這些時段什麼時候加進來的（舊的回覆沒有 seen 時，伺服器用來判斷他沒看過哪些） */
+  kat?: Record<string, number>;
 }
 /** 這台電腦存的鑰匙：{出席者代號: [鑰匙, 雜湊]} */
 export type LocalTokens = Record<string, [string, string]>;
@@ -249,7 +258,10 @@ export interface IepApi {
   shortBusy(why: string): string;
   publicDoc(D: RcData, R: Round, o: PersonSheet, busy?: Busy): PublicDoc;
   clearWeb(R: Round, pk: string): void;
-  applyWeb(R: Round, o: PersonSheet, resp: { free: string[]; note?: string; at: number }): boolean;
+  applyWeb(R: Round, o: PersonSheet, resp: { free: string[]; note?: string; at: number; seen?: string[] | null; via?: "inv" }): boolean;
+  stampKeys(R: Round, before: string[], now: number): void;
+  pubSig(D: RcData, R: Round): string;
+  webMore(R: Round, o: PersonSheet): number;
   progress(D: RcData, R: Round): Progress;
   remindText(D: RcData, R: Round, o: PersonSheet, url: string): string;
   hostId(D: RcData, R: Round): string;

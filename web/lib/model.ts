@@ -227,6 +227,10 @@ export interface IepInviteDoc {
   note?: string;
   /** 老師送出的時間（毫秒）；沒有＝還沒填 */
   ansAt?: number;
+  /** 老師送出時畫面上的時段（之後又加的時段＝要補填） */
+  seen?: string[];
+  /** 時段加進來的時間 { 時段: 毫秒 }（發起人寫；舊的回覆沒有 seen 時用） */
+  kat?: Record<string, number>;
 }
 
 export interface ExamDoc {

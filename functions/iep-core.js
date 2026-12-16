@@ -51,19 +51,33 @@ function makeIep(deps){
     if(out&&out.err)fail(out.err[0],out.err[1]);
     return out;}
 
+  // 他上次看到的時段：新版回覆有 seen；舊的回覆沒有，用發布內容裡的 kat（時段加進來的時間）推：比他送出晚加的＝沒看過
+  function seenOf(r,resp){if(!resp)return null;if(Array.isArray(resp.seen))return resp.seen;
+    const kat=r&&r.kat&&typeof r.kat==='object'?r.kat:null,at=toMs(resp.at);if(!kat||!at)return null;
+    return (Array.isArray(r.keys)?r.keys:[]).filter(k=>!(+kat[k]>at));}
   async function getSurvey(data,ctx){const k=data&&data.k;
     return guarded(k,ctx&&ctx.ip,(tx,r,resp)=>{const o={};PUBLIC.forEach(f=>{if(r[f]!==undefined)o[f]=r[f];});o.exp=toMs(r.exp);
-      o.resp=resp?{free:Array.isArray(resp.free)?resp.free:[],note:String(resp.note||''),at:toMs(resp.at),n:+resp.n||0}:null;return o;});}
+      o.resp=resp?{free:Array.isArray(resp.free)?resp.free:[],note:String(resp.note||''),at:toMs(resp.at),n:+resp.n||0,seen:seenOf(r,resp)}:null;return o;});}
 
   async function submit(data,ctx){data=data||{};const k=data.k,free=data.free,note=cleanNote(data.note);
     if(!Array.isArray(free)||free.length>MAX_KEYS||!free.every(x=>typeof x==='string'&&SLOT_RE.test(x)))fail('invalid-argument','回覆的格式不對');
     if(data.note!=null&&typeof data.note!=='string')fail('invalid-argument','備註的格式不對');
+    // seen：他畫面上看到的時段（新版公開頁會帶；舊版沒帶＝當作看到現在全部的時段）
+    const seenIn=data.seen;
+    if(seenIn!=null&&(!Array.isArray(seenIn)||seenIn.length>MAX_KEYS||!seenIn.every(x=>typeof x==='string'&&SLOT_RE.test(x))))fail('invalid-argument','回覆的格式不對');
     return guarded(k,ctx&&ctx.ip,(tx,r,resp,respRef,t)=>{
       const n=resp?+resp.n||0:0;
-      if(r.once===1&&n>0)return {err:['failed-precondition','這個連結只能送出一次，已經送出了；如果要改，請聯絡個管老師']};
-      const keys=new Set(Array.isArray(r.keys)?r.keys:[]),f=[...new Set(free)];
+      const keys=new Set(Array.isArray(r.keys)?r.keys:[]);let f=[...new Set(free)];
       if(!f.every(x=>keys.has(x)))return {err:['invalid-argument','有不在調查範圍的節次']};
-      tx.set(respRef,{pk:String(r.pk||''),who:r.who==='p'?'p':'t',free:f,note,at:stamp(t),n:n+1});
+      let seen=Array.isArray(seenIn)?[...new Set(seenIn.filter(x=>keys.has(x)).concat(f))]:[...keys];
+      if(r.once===1&&n>0){
+        // 只能送一次的連結（家長）：送出之後又加了時段，可以再送一次，但只收新加的時段，之前送的不變
+        const os=seenOf(r,resp),old=os?new Set(os):null,fresh=new Set(old?[...keys].filter(k=>!old.has(k)):[]);
+        if(!fresh.size)return {err:['failed-precondition','這個連結只能送出一次，已經送出了；如果要改，請聯絡個管老師']};
+        f=(Array.isArray(resp.free)?resp.free:[]).filter(k=>keys.has(k)&&!fresh.has(k)).concat(f.filter(k=>fresh.has(k)));
+        seen=[...new Set([...old].filter(k=>keys.has(k)).concat(seen))];
+      }
+      tx.set(respRef,{pk:String(r.pk||''),who:r.who==='p'?'p':'t',free:f,note,at:stamp(t),n:n+1,seen});
       return {ok:true,at:t,n:n+1};});}
 
   return {getSurvey,submit};
