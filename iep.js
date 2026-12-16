@@ -241,7 +241,8 @@ function buildSlots(D,R,ctx){ctx=ctx||ctxOf(D);const base=baseKeys(D,R.d1,R.d2,R
 function record(R,k,sk,v){if(!k||!sk)return;if(v==='y'||v==='n'||v==='m'){(R.ans[k]=R.ans[k]||{})[sk]=v;}
   else if(R.ans[k]){delete R.ans[k][sk];if(!Object.keys(R.ans[k]).length)delete R.ans[k];}}
 // 其餘沒填的格子一次填好（已知有課的不動，讓老師自己決定能不能調）
-function fillRest(R,k,v,keys,busy){(keys||keysOf(R)).forEach(sk=>{if(R.ans[k]&&R.ans[k][sk])return;if(busy&&busy[k]&&busy[k][sk])return;record(R,k,sk,v);});}
+// busyV：查到有課的節次記成什麼（新版「其餘都可」記 'n'，這樣紙本登錄完才算「填好」）；沒給就跳過（舊版）
+function fillRest(R,k,v,keys,busy,busyV){(keys||keysOf(R)).forEach(sk=>{if(R.ans[k]&&R.ans[k][sk])return;if(busy&&busy[k]&&busy[k][sk]){if(busyV)record(R,k,sk,busyV);return;}record(R,k,sk,v);});}
 // 一個人某個時段的狀態：自己回覆的最準；沒回覆而系統查到有課就當「不可」（auto）；都沒有是 ''
 function status(R,busy,k,sk){const a=R.ans[k]&&R.ans[k][sk];if(a)return {v:a,auto:false};
   const b=busy&&busy[k]&&busy[k][sk];if(b)return {v:'n',auto:true,why:b};return {v:'',auto:false};}
@@ -511,7 +512,7 @@ function progress(D,R){const list=consolidate(D,R,{all:true}),done=new Map();
   return {people:list,meets,ready:meets.filter(x=>x.ready).length};}
 function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0];
   return salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：提醒您填寫 IEP 會議時間調查'+(first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'')+
-    '，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'打開連結，點選您有空的節次：'+url+'　謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');}
+    '，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'打開下面的連結，點選您可以參加的節次：\n'+url+'\n謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');}
 
 const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,clearWeb,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
   tKey,pName,isTeacher,stuOf,stuLabel,key,splitKey,keysOf,slotInfo,fmtDate,dateRange,genSlots,sortSlots,overlap,ctxOf,busyOf,weekBusy,

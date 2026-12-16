@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { failText, toast } from "@/components/Toast";
 import { Button, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
-import { closeOnline, publish, syncKeys } from "@/lib/nx/iepOnline";
+import { closeOnline, keySigOf, once, publish, syncKeys } from "@/lib/nx/iepOnline";
 import { mergeInvites } from "@/lib/nx/iepSync";
 import { toCoreD } from "@/lib/repo";
 import { Create } from "./Create";
@@ -52,7 +52,8 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
 
   // 連結的鑰匙：和雲端（staff/iepkeys，只有管理者／編輯）互相補，換電腦也拿得到
   const [, setKeysTick] = useState(0);
-  const keySig = rounds.map((r) => r.id + ":" + Object.keys(r.tokH || {}).length + ":" + (r.pubAt || 0)).join("|");
+  // 換了任何一個連結都要再對一次（舊版只看數量：重新產生一位的連結時不會同步）
+  const keySig = keySigOf(rounds);
   useEffect(() => {
     if (!x.admin || x.demo || !x.online || !keySig) return;
     let alive = true;
@@ -74,8 +75,9 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
     const todo = IEP.ownRounds(D2, x.tid).filter((R) => mergeInvites(D2, R, inv) > 0);
     if (!todo.length) return;
     merging.current = true;
+    // 排隊、被搶先會自己用新資料重做（不跳「被別人更新」給沒做事的人）
     (async () => {
-      for (const R of todo) await io.save(D2, R);
+      for (const R of todo) await io.edit(R.id, (d, r) => (mergeInvites(d, r, inv) > 0 ? undefined : false));
     })().finally(() => (merging.current = false));
   }, [x.data, x.tid, io]);
 
@@ -84,24 +86,31 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
     const rid = pending.current;
     if (!rid || !x.data.records.iep[rid]) return;
     pending.current = "";
+    let n = 0;
+    const step = once((d, r) => publish(x.scope, d, r));
     io.edit(rid, async (d, r) => {
       if (!r.slots.length || !r.meets.length) return false;
       if (IEP.expMs(r) < Date.now()) {
         toast("回覆期限已過，請先改期限");
         return false;
       }
-      const n = await publish(x.scope, d, r);
-      toast("已發布 " + n + " 份");
-    }).catch((e) => toast(failText(e)));
+      n = await step(d, r);
+    }).then(
+      (ok) => ok && toast("已發布 " + n + " 份"),
+      (e) => toast(failText(e)),
+    );
   }, [x.data, x.scope, io, tick]);
 
   const delRound = async () => {
-    if (!cur || !confirm("刪除「" + (cur.name || "這次調查") + "」？出席名單和回覆都會刪掉。")) return;
+    if (!cur || !confirm("刪除整份「" + (cur.name || "這次調查") + "」？\n\n出席名單、大家填的時間、排好的時間都會一起刪掉，發出去的連結也會失效。\n刪了就不能復原。")) return;
+    // 先關掉線上連結並存好（關不掉就先不刪：刪了之後就沒有地方可以再關）
     if ((cur.pub || []).length && !x.demo) {
+      const step = once((_, r) => closeOnline(x.scope, r));
       try {
-        await closeOnline(x.scope, cur);
+        if (!(await io.edit(cur.id, async (d, r) => void (await step(d, r))))) return;
       } catch (e) {
-        if (!confirm("線上連結沒有關掉（" + failText(e) + "），連結會到期限才失效。仍要刪除嗎？")) return;
+        toast("線上連結還關不掉，先不刪除（" + failText(e) + "）。請等一下再按一次「刪除」。");
+        return;
       }
     }
     if (await io.remove(cur.id)) {

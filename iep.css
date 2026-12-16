@@ -123,7 +123,12 @@ table.iepgrid td button.bz{background:repeating-linear-gradient(135deg,var(--sun
 .pg.iepA4.mt table.mst th.d{width:11%}
 .pg.iepA4.mt table.mst td{text-align:center;vertical-align:middle}
 .pg.iepA4.mt table.mst td small{display:block;font-size:7.5pt;line-height:1.1}
-.pg.iepA4.mt table.mst td.bd{font-size:8pt;line-height:1.15;color:#000}
+.pg.iepA4.mt table.mst td.bd,.pg.iepA4.mt table.mst td.mb{font-size:8pt;line-height:1.25;color:#000;text-align:left;padding:1px 4px}
+.pg.iepA4.mt table.mst td .pp{display:flex;justify-content:space-between;gap:3px;white-space:nowrap}
+.pg.iepA4.mt table.mst td .pp i{font-style:normal}
+.pg.iepA4.mt table.mst td .pp.n{font-weight:bold}
+.pg.iepA4.mt table.mst td .pp.u{color:#555}
+.pg.iepA4.mt table.mst td.bd{background:#e8e8e8;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pg.iepA4.mt table.mst td.st{background:#000;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pg.iepA4.mt table.mst td.ok{font-weight:bold}
 .pg.iepA4.mt table.mtw .c{display:inline-block;white-space:nowrap;margin-right:3px}
@@ -138,12 +143,20 @@ table.iepcal th small{display:block;font-weight:normal;font-size:11px}
 table.iepcal tbody th{position:sticky;left:0;background:var(--card);text-align:right;z-index:1}
 table.iepcal tbody th small{display:inline;font-size:11.5px}
 table.iepcal td{padding:0}
-table.iepcal td.off{background:repeating-linear-gradient(135deg,var(--card) 0 4px,var(--line) 4px 5px);border-radius:8px;min-width:4.2rem}
-table.iepcal td button{width:4.6rem;min-height:38px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;line-height:1.15;padding:2px 3px;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
-table.iepcal td button.ok{background:var(--ok-l);border-color:#a9cdb9;color:var(--ok);font-weight:700;font-size:15px}
-table.iepcal td button.maybe{background:var(--warn-l);border-color:#e8cf9f;color:var(--warn);font-weight:700}
-table.iepcal td button.bad{background:var(--bad-l);border-color:#e6b7ab;color:var(--bad)}
-table.iepcal td button.st{background:var(--ink);border-color:var(--ink);color:var(--card);font-weight:700;font-size:15px}
+table.iepcal td.off{background:repeating-linear-gradient(135deg,var(--card) 0 4px,var(--line) 4px 5px);border-radius:8px;min-width:5.6rem}
+table.iepcal td button{width:5.6rem;min-height:40px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;line-height:1.25;padding:3px 5px;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:left}
+table.iepcal td button.ok{background:var(--ok-l);border-color:color-mix(in srgb,var(--ok) 35%,transparent);color:var(--ok)}
+table.iepcal td button.maybe{background:var(--warn-l);border-color:color-mix(in srgb,var(--warn) 35%,transparent);color:var(--ink2)}
+table.iepcal td button.bad{background:var(--bad-l);border-color:color-mix(in srgb,var(--bad) 45%,transparent);color:var(--ink2)}
+table.iepcal td button.st{background:var(--ink);border-color:var(--ink);color:var(--card)}
+table.iepcal td button .big{display:block;text-align:center;font-size:19px;font-weight:700;line-height:1}
+table.iepcal td button .who{display:flex;flex-direction:column;gap:1px}
+table.iepcal td button .wv{display:flex;align-items:center;justify-content:space-between;gap:3px;white-space:nowrap}
+table.iepcal td button .wv .nm{overflow:hidden;text-overflow:ellipsis}
+table.iepcal td button .wv i{font-style:normal;font-size:12px;line-height:1;flex-shrink:0}
+table.iepcal td button .wv.n .nm{color:var(--bad);font-weight:700}
+table.iepcal td button .wv.u .nm,table.iepcal td button .wv.u i{color:var(--mute);font-weight:700}
+table.iepcal td button .wv.m i{color:var(--warn);font-weight:700}
 table.iepcal td button.sel{outline:3px solid var(--blue,#2f6fde);outline-offset:1px}
 .ieplegend i.lg.ok{background:var(--ok-l);border-color:#a9cdb9}.ieplegend i.lg.maybe{background:var(--warn-l);border-color:#e8cf9f}.ieplegend i.lg.bad{background:var(--bad-l);border-color:#e6b7ab}.ieplegend i.lg.st{background:var(--ink);border-color:var(--ink)}
 span.ans{font-size:13px;padding:1px 8px;border-radius:999px;background:var(--card)}
@@ -160,6 +173,14 @@ table.iepwk button.chip{display:inline-block;margin:1px;padding:1px 6px;border-r
 table.iepwk button.chip.ok{background:var(--ok-l);color:var(--ok);border-color:#a9cdb9}
 table.iepwk button.chip.maybe{background:var(--warn-l);color:var(--warn);border-color:#e8cf9f}
 table.iepwk button.chip.st{background:var(--ink);color:var(--card);font-weight:700}
+/* 調查頁的「下一步」 */
+.iepnext{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--sunk);color:var(--ink)}
+.iepnext p{flex:1 1 18rem;margin:0;font-size:15px;line-height:1.55}
+.iepnext svg{flex-shrink:0}
+.iepnext.todo{background:var(--blue-l);border-color:color-mix(in srgb,var(--blue) 30%,transparent)}.iepnext.todo svg{color:var(--blue)}
+.iepnext.wait{background:var(--warn-l);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}.iepnext.wait svg{color:var(--warn)}
+.iepnext.done{background:var(--ok-l);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}.iepnext.done svg{color:var(--ok)}
+.ieptabs button i.nextdot{width:8px;height:8px;border-radius:50%;background:var(--bad);display:inline-block;margin-left:2px}
 /* 調查頁的步驟分頁 */
 .ieptabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .ieptabs button{flex-shrink:0;display:flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--ink2);box-shadow:0 0 0 1px var(--line);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}

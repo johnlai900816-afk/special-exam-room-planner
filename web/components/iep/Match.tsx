@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { Badge, Button, Seg, cx } from "@/components/ui";
 import { IEP, type Busy, type Meet, type Round } from "@/lib/iep";
-import { axisOf, cellsOf, groupByCm, shortName, sumOf, takenOf, type Cell, type Who } from "@/lib/nx/iepCal";
+import { axisOf, cellsOf, groupByCm, nickOf, sumOf, takenOf, type Cell, type Who } from "@/lib/nx/iepCal";
 import type { RcData } from "@/lib/types";
 
 type Ed = (fn: (D: RcData, R: Round) => void | false | Promise<void | false>) => Promise<boolean>;
@@ -24,6 +24,9 @@ const code = (D: RcData, m: Meet) => {
   return s ? String(s.cls) + (s.seat ? "-" + String(s.seat).padStart(2, "0") : "") : "?";
 };
 const ANS: Record<string, string> = { y: "○ 可以", n: "╳ 不行", m: "△ 不確定", "": "還沒回" };
+/** 格子裡每個人的記號 */
+const MARK: Record<string, string> = { y: "✅", n: "❌", m: "△", "": "？" };
+
 
 /* ── 一位學生的月曆 ── */
 function StuCal({ D, R, m, cells, ro, ed }: { D: RcData; R: Round; m: Meet; cells: Map<string, Cell>; ro: boolean; ed: Ed }) {
@@ -63,12 +66,26 @@ function StuCal({ D, R, m, cells, ro, ed }: { D: RcData; R: Round; m: Meet; cell
                   const k = d + "|" + p.p;
                   const x = cells.get(k);
                   if (!x) return <td key={k} className="off" />;
-                  const txt = x.star ? "★" : x.cls === "ok" ? "✓" : x.cls === "maybe" ? "?" + x.unk.length : x.bad.map(shortName).join("、");
                   const tip = x.who.map((w) => w.name + "：" + (ANS[w.v] || "") + (w.auto && w.why ? "（" + w.why + "）" : "")).join("\n");
+                  // 2026-12 板橋：都可以的只打勾；有人不行（紅）、有人沒填（黃）的，每位必要出席的人各一行：名字＋✅／❌／？
+                  const req = x.who.filter((w) => w.req);
                   return (
                     <td key={k}>
                       <button type="button" className={cx(x.star ? "st" : x.cls, sel === k && "sel")} title={tip} aria-pressed={sel === k} onClick={() => setSel(sel === k ? "" : k)}>
-                        {txt}
+                        {x.star ? (
+                          <b className="big">★</b>
+                        ) : x.cls === "ok" ? (
+                          <b className="big">✓</b>
+                        ) : (
+                          <span className="who">
+                            {req.map((w) => (
+                              <span key={w.k} className={"wv " + (w.v || "u")}>
+                                <span className="nm">{nickOf(w, req)}</span>
+                                <i>{MARK[w.v] || "？"}</i>
+                              </span>
+                            ))}
+                          </span>
+                        )}
                       </button>
                     </td>
                   );
@@ -99,7 +116,7 @@ function StuCal({ D, R, m, cells, ro, ed }: { D: RcData; R: Round; m: Meet; cell
               <WhoRow key={w.k} w={w} ro={ro} onSet={(v) => void ed((_, r) => IEP.record(r, w.k, c.k, v))} />
             ))}
           </ul>
-          <p className="mt-2 text-[12.5px] text-mute">改某個人的回覆（例：電話問過）會套用到他所有的會議。</p>
+          <p className="mt-2 text-sm text-mute">改某個人的回覆（例：電話問過）會套用到他所有的會議。</p>
         </div>
       )}
     </div>
@@ -165,14 +182,12 @@ export function StuCards({ D, R, busy, meets, ro, ed, open, setOpen }: { D: RcDa
           ]}
         />
         <span className="ieplegend">
-          <i className="lg ok" />
-          都可以
-          <i className="lg maybe" />
-          有人沒回
+          <i className="lg ok" />✓ 都可以
           <i className="lg bad" />
-          寫的人不行
-          <i className="lg st" />
-          已排
+          有人不行（✅ 可以 ❌ 不行）
+          <i className="lg maybe" />
+          有人還沒填（？）
+          <i className="lg st" />★ 已排
         </span>
       </div>
       {!groups.length && <p className="text-sm text-mute">沒有要排的學生</p>}
@@ -266,7 +281,7 @@ export function CalOverview({ D, R, busy, meets, onPick }: { D: RcData; R: Round
             </>
           )}
         </span>
-        <span className="text-[12.5px] text-mute">點學生看他的月曆</span>
+        <span className="text-sm text-mute">點學生看他的月曆</span>
       </div>
       {weeks.map((w) => (
         <div key={w[0]} className="overflow-x-auto">

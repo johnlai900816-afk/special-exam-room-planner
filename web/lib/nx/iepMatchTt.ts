@@ -3,7 +3,9 @@
    已排定的加 ★。別場已經排在同一時段、用到同一位必要出席者的，那一格就不算（同一個人不能同時兩場）。
    最上面是這位個管的學生：已排的時間、還可以的時段數（少的排前面＝難媒合）、找不到時是誰卡住。 */
 import { IEP, type Busy as IBusy, type Round } from "../iep";
-import { axisOf, cellsOf, groupByCm, shortName, sumOf, takenOf } from "./iepCal";
+import { axisOf, cellsOf, groupByCm, nickOf, shortName, sumOf, takenOf } from "./iepCal";
+
+const PMARK: Record<string, string> = { y: "○", n: "╳", m: "△", "": "？" };
 import type { RcData } from "../types";
 import { esc as E } from "./iepPrint";
 
@@ -173,8 +175,11 @@ export function matchStuHtml(D: RcData, R: Round, busy: Busy, o: { host: string;
             const c = cells.get(d + "|" + p.p);
             if (!c) return '<td class="no"></td>';
             if (c.star) return '<td class="st"><b>★ 排這節</b></td>';
-            if (c.cls === "bad") return '<td class="bd">' + E(c.bad.map(shortName).join("、")) + "</td>";
-            if (c.cls === "maybe") return '<td class="mb">○<small>（' + E(c.unk.map(shortName).join("、")) + " 未回）</small></td>";
+            if (c.cls !== "ok") {
+              // 有人不行、有人沒填：每位必要出席的人一行（名字＋○╳？△）
+              const req = c.who.filter((w) => w.req);
+              return '<td class="' + (c.cls === "bad" ? "bd" : "mb") + '">' + req.map((w) => '<span class="pp ' + (w.v || "u") + '">' + E(nickOf(w, req)) + "<i>" + (PMARK[w.v] || "？") + "</i></span>").join("") + "</td>";
+            }
             return '<td class="ok">○' + (c.opt.length ? "<small>（" + E(c.opt.map(shortName).join("、")) + " 不行）</small>" : "") + "</td>";
           })
           .join("");
@@ -188,7 +193,7 @@ export function matchStuHtml(D: RcData, R: Round, busy: Busy, o: { host: string;
       (g) =>
         '<div class="pg iepA4 mt"><h2>' + E(D.title || "") + "　" + E(R.kind || "IEP 會議") + "媒合表（依學生）</h2>" +
         '<p class="who">個管：<b>' + E(g.cm) + "</b>　（" + g.meets.length + " 位學生）</p>" +
-        '<p class="note">○＝必要出席的人都可以（括號：還沒回的、或邀請的人不行）；寫名字＝那些人不行（自己勾不行、有課、或同一時段已排別場）；★＝已排定；斜線＝沒有問這一節。</p>' +
+        '<p class="note">○＝必要出席的人都可以（括號：邀請的人不行）；其他格子列出每位必要出席的人：○ 可以、╳ 不行（自己勾的、有課、或同一時段已排別場）、？ 還沒填、△ 不確定；★＝已排定；斜線＝沒有問這一節。</p>' +
         g.meets.map((m) => one(m, g.cm)).join("") +
         '<p class="sg">' + E(o.host || "特教組") + "</p></div>",
     )

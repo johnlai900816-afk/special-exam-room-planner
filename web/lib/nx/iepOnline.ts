@@ -3,8 +3,8 @@
      公用電腦模式存在 sessionStorage，關掉分頁就沒了，之後要「重新產生連結」）。調查單裡只有雜湊（R.tokH）。
    ・寫 iepTok：新版的老師不在舊名單的「編輯」裡，規則不讓寫，改呼叫 nxIepPublish（functions/nx-iep.js）代寫。
    ・回覆：iepSubmit 照舊寫 iepResp/{調查}/r/{雜湊}，nxIepMirror 抄一份到 iep/{調查}/responses/{雜湊}，這裡讀新位置。 */
-import { collection, getDocs } from "firebase/firestore";
-import { PUBLIC_SITE } from "@/lib/oldApp";
+import { collection, getDocs, type Firestore } from "firebase/firestore";
+import { PUBLIC_SITE } from "../oldApp";
 import { firebase } from "../firebase";
 import { IEP, type LocalTokens, type Round } from "../iep";
 import type { RcData } from "../types";
@@ -99,6 +99,23 @@ export async function regen(scope: RepoScope, D: RcData, R: Round, keys: string[
   return docs.length;
 }
 
+/** 要連線的步驟（發布、換連結、結束）只做一次：存檔被搶先、用新資料重做時（useIep 的 edit），
+    不再連一次，把第一次做完的連結狀態（tokH、pub、pubAt）套到新的 R 上 */
+export function once<T>(step: (D: RcData, R: Round) => Promise<T>): (D: RcData, R: Round) => Promise<T> {
+  let done: { v: T; tokH: Record<string, string>; pub: string[]; pubAt?: number } | null = null;
+  return async (D, R) => {
+    if (done) {
+      R.tokH = { ...done.tokH };
+      R.pub = [...done.pub];
+      if (done.pubAt != null) R.pubAt = done.pubAt;
+      return done.v;
+    }
+    const v = await step(D, R);
+    done = { v, tokH: { ...(R.tokH || {}) }, pub: [...(R.pub || [])], pubAt: R.pubAt };
+    return v;
+  };
+}
+
 /** 結束調查：連結失效、線上回覆刪掉（已經讀回調查單的留著）。會改 R */
 export async function closeOnline(scope: RepoScope, R: Round): Promise<void> {
   if ((R.pub || []).length) await callNx("nxIepClose", { sid: scope.sid, termId: scope.termId, roundId: R.id });
@@ -111,7 +128,8 @@ export async function closeOnline(scope: RepoScope, R: Round): Promise<void> {
 export async function pull(scope: RepoScope, D: RcData, R: Round): Promise<number> {
   const fb = firebase();
   if (!fb || !(R.pub || []).length) return 0;
-  const by = new Map(IEP.webPeople(D, R).map((o) => [o.k, o]));
+  // 用全部的人（不只現在要發連結的）：取消「家長也發連結」之後，已經送出的家長回覆也要收進來
+  const by = new Map(IEP.consolidate(D, R, { all: true }).map((o) => [o.k, o]));
   const rs = await getDocs(collection(fb.db, `schools/${scope.sid}/terms/${scope.termId}/iep/${R.id}/responses`));
   let n = 0;
   rs.forEach((d) => {
@@ -129,15 +147,19 @@ export async function pull(scope: RepoScope, D: RcData, R: Round): Promise<numbe
 const KEYS_DOC = "iepkeys";
 type KeysBlob = { rounds?: Record<string, LocalTokens> };
 
-/** 雲端和這台電腦的鑰匙合併（兩邊互補）；雲端少了就補上去。回傳這台電腦多拿到幾把 */
-export async function syncKeys(scope: RepoScope, rounds: Round[]): Promise<number> {
-  const fb = firebase();
-  const uid = fb?.auth.currentUser?.uid;
-  if (!fb || !uid || !rounds.length) return 0;
+/** 雲端和這台電腦的鑰匙合併（兩邊互補）；雲端少了就補上去。回傳這台電腦多拿到幾把。
+    要比對的雜湊以伺服器上最新的調查單為準（同一個交易裡讀）：這台電腦的畫面可能還沒更新，
+    拿舊的雜湊去比會把別台剛存上去的新鑰匙蓋掉（2026-12-16 板橋：重新產生一位家長的連結後，別台一直看不到）。 */
+export async function syncKeys(scope: RepoScope, rounds: Round[], via?: { db: Firestore; uid: string }): Promise<number> {
+  const fb = via ? null : firebase();
+  const db = via ? via.db : fb?.db;
+  const uid = via ? via.uid : fb?.auth.currentUser?.uid;
+  if (!db || !uid || !rounds.length) return 0;
   const { doc, runTransaction, serverTimestamp } = await import("firebase/firestore");
-  const ref = doc(fb.db, `schools/${scope.sid}/terms/${scope.termId}/staff/${KEYS_DOC}`);
+  const base = `schools/${scope.sid}/terms/${scope.termId}/`;
+  const ref = doc(db, base + "staff/" + KEYS_DOC);
   let got = 0;
-  await runTransaction(fb.db, async (tx) => {
+  await runTransaction(db, async (tx) => {
     const s = await tx.get(ref);
     const cur = s.exists() ? (s.data() as { json?: string; rev?: number }) : null;
     let blob: KeysBlob = {};
@@ -148,12 +170,27 @@ export async function syncKeys(scope: RepoScope, rounds: Round[]): Promise<numbe
     }
     const cloud = blob.rounds || {};
     const all = readAll();
+    // 只讀有連結（這台或雲端）的調查單
+    const ids = rounds.map((R) => R.id).filter((id) => Object.keys(cloud[id] || {}).length || Object.keys(all[id] || {}).length || Object.keys(rounds.find((R) => R.id === id)?.tokH || {}).length);
+    const fresh = new Map<string, Record<string, string>>();
+    for (const id of ids) {
+      const rs = await tx.get(doc(db, base + "iep/" + id));
+      if (!rs.exists()) {
+        fresh.set(id, {});
+        continue;
+      }
+      try {
+        fresh.set(id, (JSON.parse(String((rs.data() as { json?: string }).json || "{}")) as Round).tokH || {});
+      } catch {
+        fresh.set(id, rounds.find((R) => R.id === id)?.tokH || {});
+      }
+    }
     let up = false;
     got = 0;
-    rounds.forEach((R) => {
-      const want = R.tokH || {};
-      const loc = (all[R.id] = all[R.id] || {});
-      const cl = (cloud[R.id] = cloud[R.id] || {});
+    ids.forEach((id) => {
+      const want = fresh.get(id) || {};
+      const loc = (all[id] = all[id] || {});
+      const cl = (cloud[id] = cloud[id] || {});
       Object.keys(want).forEach((pk) => {
         const ok = (v: [string, string] | undefined) => !!v && v[1] === want[pk];
         if (!ok(loc[pk]) && ok(cl[pk])) {
@@ -172,7 +209,7 @@ export async function syncKeys(scope: RepoScope, rounds: Round[]): Promise<numbe
           up = true;
         }
       });
-      if (!Object.keys(cl).length) delete cloud[R.id];
+      if (!Object.keys(cl).length) delete cloud[id];
     });
     writeAll(all);
     if (!up) return;
@@ -180,3 +217,9 @@ export async function syncKeys(scope: RepoScope, rounds: Round[]): Promise<numbe
   });
   return got;
 }
+
+/** 連結的「指紋」：有人換了連結（數量不變）也會變，用來決定要不要再和雲端對一次 */
+export const keySigOf = (rounds: Round[]) =>
+  rounds
+    .map((r) => r.id + ":" + Object.values(r.tokH || {}).sort().join(",") + ":" + (r.pubAt || 0))
+    .join("|");

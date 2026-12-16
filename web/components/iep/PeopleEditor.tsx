@@ -77,7 +77,11 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
                 </td>
                 <td className="px-2 py-1.5 text-right">
                   {!ro && (
-                    <Button size="sm" tone="ghost" aria-label="移除" onClick={() => onM((_, r, mm) => IEP.removePerson(r, mm, x[0]))}>
+                    <Button size="sm" tone="ghost" aria-label="移除" onClick={() =>
+                        confirm(
+                          "把 " + IEP.pName(D, R, x[0]) + " 從這場會議移除？" + ((R.pub || []).length && x[0].startsWith("x:") ? "\n\n按「更新線上表單」之後，他的連結和印好的 QR 會失效。" : "") + "\n點錯了請按「取消」。",
+                        ) && onM((_, r, mm) => IEP.removePerson(r, mm, x[0]))
+                      }>
                       <X size={15} />
                     </Button>
                   )}

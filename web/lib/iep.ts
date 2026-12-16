@@ -213,7 +213,8 @@ export interface IepApi {
   setRange(D: RcData, R: Round, d1: string, d2: string, ps: string[]): number;
   busyOf(D: RcData, R: Round, ctx?: unknown): Busy;
   record(R: Round, k: string, sk: string, v: string): void;
-  fillRest(R: Round, k: string, v: string, keys: string[] | null, busy?: Busy): void;
+  /** busyV：查到有課的節次記成什麼（沒給就跳過） */
+  fillRest(R: Round, k: string, v: string, keys: string[] | null, busy?: Busy, busyV?: string): void;
   status(R: Round, busy: Busy | undefined, k: string, sk: string): { v: string; auto: boolean; why?: string };
   cycle(R: Round, busy: Busy | undefined, k: string, sk: string): string;
   consolidate(D: RcData, R: Round, opt?: { all?: boolean; fixed?: boolean; busy?: Busy }): PersonSheet[];

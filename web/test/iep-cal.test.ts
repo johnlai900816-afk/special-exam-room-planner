@@ -65,3 +65,22 @@ describe("媒合（依學生）", () => {
     expect((one.match(/class="ms"/g) || []).length).toBe(3);
   });
 });
+
+describe("格子：每個人 ✅／❌（2026-12 板橋）", () => {
+  it("有人不行的格子（印出來）列出每位必要出席的人：○ 可以、╳ 不行、？ 沒填；都可以的只有 ○", () => {
+    const { D, R } = setup();
+    const m = R.meets[0];
+    const [k0, k1] = IEP.keysOf(R);
+    const req = m.p.filter((x) => x[2]);
+    req.forEach((x) => IEP.record(R, x[0], k0, "y"));
+    IEP.record(R, req[0][0], k0, "n");
+    req.forEach((x) => IEP.record(R, x[0], k1, "y"));
+    const c = cellsOf(D, R, m, {});
+    expect(c.get(k0)!.cls).toBe("bad");
+    expect(c.get(k1)!.cls).toBe("ok");
+    const h = matchStuHtml(D, R, {}, { host: "" });
+    expect(h).toContain('class="pp n"');
+    expect((h.match(/class="pp y"/g) || []).length).toBeGreaterThanOrEqual(req.length - 1);
+    expect(h).toContain("╳");
+  });
+});

@@ -1,14 +1,14 @@
 "use client";
 /* 我的 IEP 的資料操作：調查單存在 iep/{id}（json＝iep.js 的 round），寫入一律 Repo.put 帶 rev；
    發過填空堂邀請（R.inv）的調查單，每次存檔順便更新 iepInvite（內容一樣的不寫）。 */
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { failText, toast } from "@/components/Toast";
 import { IEP, type Busy, type Round } from "@/lib/iep";
 import type { IepRoundDoc } from "@/lib/model";
 import { inviteDocs, inviteWrites, nextOrd, roundDoc } from "@/lib/nx/iepSync";
 import { useNx } from "@/lib/nx/session";
 import { roText } from "@/lib/oldApp";
-import { revKey, toCoreD, type Loaded, type Repo, type RepoScope } from "@/lib/repo";
+import { RevConflictError, revKey, toCoreD, type Loaded, type Repo, type RepoScope } from "@/lib/repo";
 import type { Board } from "@/lib/schedule";
 import type { RcData } from "@/lib/types";
 
@@ -49,6 +49,12 @@ export function useIepSource(): IepSource {
   };
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** 調查單 json 的上限（和 firestore.rules 的 iepShape 一樣） */
+const JSON_CAP = 800000;
+/** 這份調查單有沒有填空堂的邀請要跟著更新 */
+const hasInv = (data: Loaded, R: Round) => !!R.inv || Object.values(data.records.iepInvite).some((v) => v.roundId === R.id);
+
 export function useIep() {
   const x = useIepSource();
   const R0 = x.data.records;
@@ -88,15 +94,31 @@ export function useIep() {
   );
 
   const syncInvites = useCallback(
-    async (D: RcData, R: Round, readers: string[]) => {
+    async (D: RcData, R: Round, readers: string[], data: Loaded = x.data) => {
+      // 時段暫時是空的（日期打到一半、節次全取消重選）：先不動，不然老師在填空堂填好的會整份被刪掉
+      if (R.inv && !R.slots.length) return 0;
       const want = R.inv ? inviteDocs(D, R, readers, busyOf(D, R)) : {};
-      const have = Object.fromEntries(Object.entries(x.data.records.iepInvite).filter(([, v]) => v.roundId === R.id));
+      const have = Object.fromEntries(Object.entries(data.records.iepInvite).filter(([, v]) => v.roundId === R.id));
       const ops = inviteWrites(want, have, R.id);
-      for (const s of ops.set) await x.repo.put("iepInvite", s.id, s.data, s.isNew ? 0 : x.data.revs[revKey("iepInvite", s.id)]?.rev || 0);
+      for (const s of ops.set) await x.repo.put("iepInvite", s.id, s.data, s.isNew ? 0 : data.revs[revKey("iepInvite", s.id)]?.rev || 0);
       for (const id of ops.del) await x.repo.remove("iepInvite", id);
       return ops.set.length;
     },
     [x.repo, x.data, busyOf],
+  );
+
+  /** 調查單寫進去（rev 用算出 R 的那一份資料的）；被搶先就丟 RevConflictError。回傳新的 rev 和 readers */
+  const putRound = useCallback(
+    async (data: Loaded, D: RcData, R: Round) => {
+      const prev: IepRoundDoc | undefined = data.records.iep[R.id];
+      const doc = roundDoc(D, R, nextOrd(data.records.iep), prev);
+      // 規則的上限（firestore.rules iepShape）：超過會被當成「沒有權限」，先講清楚
+      if (doc.json.length > JSON_CAP)
+        throw new Error("這份調查單太大了（約 " + Math.round(doc.json.length / 10000) + " 萬字，上限 " + JSON_CAP / 10000 + " 萬字），存不進去。請刪掉不用的學生、縮短日期，或拆成兩份調查。");
+      const rev = await x.repo.put("iep", R.id, doc, prev ? data.revs[revKey("iep", R.id)]?.rev || 0 : 0);
+      return { rev, readers: doc.readers };
+    },
+    [x.repo],
   );
 
   /** 存一份調查單（新的也一樣） */
@@ -107,32 +129,81 @@ export function useIep() {
         return false;
       }
       try {
-        const prev: IepRoundDoc | undefined = x.data.records.iep[R.id];
-        const doc = roundDoc(D, R, nextOrd(x.data.records.iep), prev);
-        await x.repo.put("iep", R.id, doc, prev ? x.data.revs[revKey("iep", R.id)]?.rev || 0 : 0);
-        if (R.inv || Object.values(x.data.records.iepInvite).some((v) => v.roundId === R.id)) await syncInvites(D, R, doc.readers);
+        const w = await putRound(x.data, D, R);
+        if (hasInv(x.data, R)) await syncInvites(D, R, w.readers);
         return true;
       } catch (e) {
         toast(failText(e));
         return false;
       }
     },
-    [ro, legacy, x.repo, x.data, syncInvites],
+    [ro, legacy, x.data, putRound, syncInvites],
   );
+
+  // 改調查單一律排隊、用最新的資料（watch 一直在更新）：一次存一份；被搶先（別台剛存、或自己上一下的畫面還沒更新）
+  // 就等一下用新的資料再做一次（2026-12 板橋：登錄紙本連點格子，第二下常常跳「內容剛被別人更新，請再改一次」）。
+  // 所以 fn 可能會跑不只一次：要連線的（發布、換連結）把結果記在外面，第二次直接用，不要再連一次。
+  const live = useRef(x.data);
+  useEffect(() => {
+    live.current = x.data;
+  });
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const mine = useRef<Record<string, number>>({});
 
   /** 改一份調查單：用一份新的 D（不動畫面上的那份），改完存檔 */
   const edit = useCallback(
-    async (rid: string, fn: (D: RcData, R: Round) => void | false | Promise<void | false>): Promise<boolean> => {
-      const D = toCoreD(x.data.records);
-      const R = IEP.ensure(D).rounds.find((r) => r.id === rid);
-      if (!R || !IEP.canEdit(D, R, tid)) {
-        toast("只能改自己開的調查");
-        return false;
+    (rid: string, fn: (D: RcData, R: Round) => void | false | Promise<void | false>): Promise<boolean> => {
+      if (ro) {
+        toast(roText(legacy));
+        return Promise.resolve(false);
       }
-      if ((await fn(D, R)) === false) return false;
-      return save(D, R);
+      const revOf = (d: Loaded) => d.revs[revKey("iep", rid)]?.rev || 0;
+      const run = async (): Promise<boolean> => {
+        for (let i = 0; ; i++) {
+          // 自己剛存的還沒回到畫面：等一下（最多 3 秒）
+          for (let t = 0; t < 30 && revOf(live.current) < (mine.current[rid] || 0); t++) await sleep(100);
+          const data = live.current;
+          const D = toCoreD(data.records);
+          const R = IEP.ensure(D).rounds.find((r) => r.id === rid);
+          if (!R || !IEP.canEdit(D, R, tid)) {
+            toast("只能改自己開的調查");
+            return false;
+          }
+          if ((await fn(D, R)) === false) return false;
+          let w: { rev: number; readers: string[] };
+          try {
+            w = await putRound(data, D, R);
+            mine.current[rid] = w.rev;
+          } catch (e) {
+            if (e instanceof RevConflictError && i < 5) {
+              await sleep(300 * (i + 1));
+              continue;
+            }
+            toast(failText(e));
+            return false;
+          }
+          // 調查單已經存好了：填空堂的邀請另外重試（不要再跑一次 fn，像「切換紙本」跑兩次就切回去了）
+          if (!hasInv(data, R)) return true;
+          for (let j = 0; ; j++) {
+            try {
+              await syncInvites(D, R, w.readers, live.current);
+              return true;
+            } catch (e) {
+              if (e instanceof RevConflictError && j < 4) {
+                await sleep(300 * (j + 1));
+                continue;
+              }
+              toast("調查單已存好，但填空堂沒有更新成功：" + failText(e));
+              return true;
+            }
+          }
+        }
+      };
+      const p = queue.current.then(run, run);
+      queue.current = p.catch(() => {});
+      return p;
     },
-    [x.data, tid, save],
+    [ro, legacy, tid, putRound, syncInvites],
   );
 
   const create = useCallback(
@@ -149,8 +220,9 @@ export function useIep() {
   const remove = useCallback(
     async (rid: string) => {
       try {
-        for (const [id, v] of Object.entries(x.data.records.iepInvite)) if (v.roundId === rid) await x.repo.remove("iepInvite", id);
+        // 先刪調查單，再刪填空堂的邀請：中途失敗時，調查單還在的話填空堂填的也還在
         await x.repo.remove("iep", rid);
+        for (const [id, v] of Object.entries(x.data.records.iepInvite)) if (v.roundId === rid) await x.repo.remove("iepInvite", id);
         return true;
       } catch (e) {
         toast(failText(e));

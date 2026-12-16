@@ -2,9 +2,9 @@
 /* 一次調查的頁面（舊版 iep.js roundPage）：上面是進度與「看哪位個管」，下面五個分頁：① 名單與時段 ② 發布 ③ 回覆與媒合（依學生／依課表／依人） ④ 排定 ⑤ 通知；最下面是預覽區。
    要印的東西只有一個預覽區（#outArea），列印時只印這裡（iep.css／globals.css 的列印規則）。
    寫入一律 useIep().edit（Repo.put 帶 rev）。 */
-import { Printer, X } from "lucide-react";
+import { ArrowRight, CircleCheck, Hourglass, Printer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { toast } from "@/components/Toast";
+import { failText, toast } from "@/components/Toast";
 import { Badge, Button, Card, Input, Seg, Select, cx } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
@@ -13,6 +13,7 @@ import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
 import { cmMeetIds, cmOptions, inMeets } from "@/lib/nx/iepCm";
 import { matchStuHtml, matchTtHtml, matchTtPages } from "@/lib/nx/iepMatchTt";
 import { groupByCm } from "@/lib/nx/iepCal";
+import { nextStep } from "@/lib/nx/iepNext";
 import { CalOverview, StuCards } from "./Match";
 import { blankSlipsHtml, noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
@@ -63,6 +64,31 @@ function H({ n, children, extra }: { n?: string; children: React.ReactNode; extr
 }
 
 /* ── 調整名單／時段 ── */
+/** 日期欄：離開欄位時才存（一邊打一邊存會存到「0002 年」這種半成品）；不對就說明並還原 */
+function DateField({ value, disabled, label, empty, check, onSave }: { value: string; disabled: boolean; label: string; empty?: boolean; check?: (v: string) => string; onSave(v: string): unknown }) {
+  const [n, setN] = useState(0);
+  return (
+    <Input
+      type="date"
+      aria-label={label}
+      disabled={disabled}
+      defaultValue={value}
+      key={value + "|" + n}
+      onBlur={(e) => {
+        const v = e.target.value;
+        if (v === value) return;
+        const bad = empty && !v ? "" : !/^20[2-9]\d-\d{2}-\d{2}$/.test(v) ? "「" + label + "」的日期不對，請按欄位右邊的小日曆來選" : check?.(v) || "";
+        if (bad) {
+          toast(bad);
+          setN((x) => x + 1);
+          return;
+        }
+        void onSave(v);
+      }}
+    />
+  );
+}
+
 function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R: Round) => void | false): void; meets: Round["meets"] }) {
   const io = useIep();
   const ro = io.ro;
@@ -102,7 +128,8 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
   const noHr = [...new Set(R.meets.map((m) => IEP.stuOf(D, m.s)).filter((s) => s && !(D.classHead as Record<string, string> | undefined)?.[String(s.cls)]).map((s) => String(s!.cls)))];
   return (
     <>
-      <Card className="no-print" title={<H extra={(R.pub || []).length ? "改完到「發布」按「更新線上內容」" : ""}>名單與時段</H>}>
+      <Card className="no-print" title={<H extra={(R.pub || []).length ? "改完到「發布」按「更新線上表單」" : ""}>名單與時段</H>}>
+        <Lead>選要開會的學生、要問哪幾天哪幾節。承辦有課的節次已經先拿掉了。</Lead>
         <div className="mb-3">
           <Button
             size="sm"
@@ -147,7 +174,7 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
             ))}
           </Select>
           <span className={F}>回覆期限</span>
-          <Input type="date" disabled={ro} value={R.due} onChange={(e) => ed((_, rr) => void (rr.due = e.target.value))} />
+          <DateField label="回覆期限" disabled={ro} value={R.due} onSave={(v) => ed((_, rr) => void (rr.due = v))} />
           <span className={F}>承辦</span>
           {!io.tid && !IEP.hostId(D, R) ? (
             <Input
@@ -177,9 +204,9 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
           />
           <span className={F}>日期</span>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Input type="date" aria-label="開始日期" disabled={ro} value={R.d1 || ""} onChange={(e) => reb((_, rr) => void (rr.d1 = e.target.value))} />
+            <DateField label="開始日期" disabled={ro} value={R.d1 || ""} check={(v) => (R.d2 && v > R.d2 ? "開始日期要在結束日期（" + md(R.d2) + "）之前" : "")} onSave={(v) => reb((_, rr) => void (rr.d1 = v))} />
             <span>～</span>
-            <Input type="date" aria-label="結束日期" disabled={ro} value={R.d2 || ""} onChange={(e) => reb((_, rr) => void (rr.d2 = e.target.value))} />
+            <DateField label="結束日期" disabled={ro} value={R.d2 || ""} check={(v) => (R.d1 && v < R.d1 ? "結束日期要在開始日期（" + md(R.d1) + "）之後" : "")} onSave={(v) => reb((_, rr) => void (rr.d2 = v))} />
           </div>
           <span className={F}>節次</span>
           <div className="flex flex-wrap gap-x-3">
@@ -195,6 +222,11 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
                     onChange={() =>
                       reb((d, rr) => {
                         const n = on ? (rr.ps || []).filter((y) => y !== p.id) : [...(rr.ps || []), p.id];
+                        // 全部取消會沒有時段（填空堂的邀請也會跟著被清掉）：至少留一節
+                        if (!n.length) {
+                          toast("至少要問一節；要換節次，先勾新的再取消舊的");
+                          return false;
+                        }
                         rr.ps = orderPs(d, n);
                       })
                     }
@@ -209,9 +241,18 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
                 className="size-4"
                 disabled={ro}
                 checked={ps.includes(LUNCH)}
-                onChange={(e) => reb((d, rr) => void (rr.ps = orderPs(d, (rr.ps || []).filter((y) => y !== LUNCH).concat(e.target.checked ? [LUNCH] : []))))}
+                onChange={(e) =>
+                  reb((d, rr) => {
+                    const n = (rr.ps || []).filter((y) => y !== LUNCH).concat(e.target.checked ? [LUNCH] : []);
+                    if (!n.length) {
+                      toast("至少要問一節；要換節次，先勾新的再取消舊的");
+                      return false;
+                    }
+                    rr.ps = orderPs(d, n);
+                  })
+                }
               />
-              中午 12:30–13:00
+              午休 12:30–13:00
             </label>
           </div>
         </div>
@@ -225,7 +266,19 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
             </Select>
             <span className={F}>家長</span>
             <label className="flex min-h-10 items-center gap-2 text-sm">
-              <input type="checkbox" className="size-5" disabled={ro} checked={!!R.par} onChange={(e) => ed((_, rr) => void (rr.par = e.target.checked ? 1 : 0))} />
+              <input
+                type="checkbox"
+                className="size-5"
+                disabled={ro}
+                checked={!!R.par}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  // 已經發給家長的連結：取消後按「更新線上表單」就會失效
+                  const sent = (R.pub || []).length > 0 && Object.keys(R.tokH || {}).some((k) => !k.startsWith("t:"));
+                  if (!on && sent && !confirm("不發連結給家長、專業人員了？\n\n按「更新線上表單」之後，已經發給他們的連結和印好的 QR 都會失效。\n點錯了請按「取消」。")) return;
+                  ed((_, rr) => void (rr.par = on ? 1 : 0));
+                }}
+              />
               家長、專業人員也發連結
             </label>
             <span className={F}>保存期間</span>
@@ -322,19 +375,26 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
           tid={io.tid}
           ro={ro}
           sel={new Set(R.meets.map((m) => m.s))}
-          onToggle={(sid, on) =>
-            reb((d, rr) => {
+          onToggle={(sid, on) => {
+            // 取消勾選會把這位學生的會議整個拿掉（排好的時間、家長、出席名單的修改）
+            const m0 = on ? null : R.meets.find((y) => y.s === sid);
+            if (m0 && (m0.at || (R.pub || []).length || m0.p.some((x) => x[0].startsWith("x:")))) {
+              const st = IEP.stuOf(D, sid);
+              const lost = [m0.at ? "已排的時間 " + IEP.slotInfo(D, m0.at).label : "", m0.p.some((x) => x[0].startsWith("x:")) ? "家長和其他人（按「更新線上表單」後他們的連結會失效）" : "", "出席名單的修改"].filter(Boolean);
+              if (!confirm("把 " + (st ? IEP.stuShow(st, "cls") + " " + st.name : "這位學生") + " 移出這次調查？\n\n會一起拿掉：" + lost.join("、") + "。\n點錯了請按「取消」。")) return;
+            }
+            void reb((d, rr) => {
               if (on) {
                 if (!IEP.addMeetAs(d, rr, sid, io.tid)) return false;
               } else {
                 const m = rr.meets.find((y) => y.s === sid);
                 if (m) IEP.delMeet(rr, m.id);
               }
-            })
-          }
+            });
+          }}
           onAll={(on, S) => {
             const ids = new Set(S);
-            if (!on && R.meets.some((m) => ids.has(m.s)) && !confirm("移除這些學生？名單的修改也會清掉。")) return;
+            if (!on && R.meets.some((m) => ids.has(m.s)) && !confirm("把這些學生移出這次調查？\n\n他們排好的時間、家長（連結會失效）、出席名單的修改都會一起拿掉。\n點錯了請按「取消」。")) return;
             reb((d, rr) => {
               if (on) S.forEach((sid) => IEP.addMeetAs(d, rr, sid, io.tid));
               else rr.meets.filter((m) => ids.has(m.s)).forEach((m) => IEP.delMeet(rr, m.id));
@@ -385,6 +445,11 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
   );
 }
 
+/** 每個分頁最上面的一行說明：這一頁是做什麼的（給第一次用的老師） */
+function Lead({ children }: { children: ReactNode }) {
+  return <p className="mb-3 text-[15px] leading-relaxed text-ink2">{children}</p>;
+}
+
 /* ── 回覆（依學生／依課表／依人） ── */
 type AView = "stu" | "cal" | "ppl";
 const AVKEY = "rc-iep-aview";
@@ -412,12 +477,16 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
     }
   };
   const [open, setOpen] = useState("");
-  const doPull = () =>
+  const doPull = () => {
+    let n = -1;
     ed(async (d, r) => {
-      const n = await pull(x.scope, d, r);
-      toast(n ? "收到 " + n + " 份新的回覆" : "沒有新的回覆");
+      n = await pull(x.scope, d, r);
       if (!n) return false;
-    }).catch(() => {});
+    }).then(
+      (ok) => n >= 0 && toast(!n ? "沒有新的回覆" : ok ? "收到 " + n + " 份新的回覆" : "收到 " + n + " 份新的回覆，但沒有存成功，請再按一次"),
+      (e) => toast(failText(e)),
+    );
+  };
   const people = pg.people.filter((o) => inMeets(o, ids));
   const wait = people.filter((o) => !o.done && (o.teacher || R.par));
   const keys = IEP.keysOf(R);
@@ -437,7 +506,10 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
     setTimeout(() => document.getElementById("c-" + id)?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
   };
   return (
-    <Card className="no-print" title={<H extra={"填了 " + people.filter((o) => o.done).length + " / " + people.length + " 人・可以排 " + pg.meets.filter((y) => !ids || ids.has(y.m.id)).filter((y) => y.ready).length + " / " + meets.length + " 場"}>回覆與媒合</H>}>
+    <Card className="no-print" title={<H extra={"已填 " + people.filter((o) => o.done).length + " / " + people.length + " 人・填齊的學生 " + pg.meets.filter((y) => !ids || ids.has(y.m.id)).filter((y) => y.ready).length + " / " + meets.length + " 位"}>回覆與媒合</H>}>
+      <Lead>
+        看大家填了什麼、幫學生排時間。<b className="text-ok">綠色</b>＝必要出席的人都可以；<b className="text-warn">黃色</b>＝還有人沒填；<b className="text-bad">紅色</b>寫的是誰不行。點一格可以看每個人填什麼，也可以直接排在那一節。
+      </Lead>
       <span id="iepAns" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Seg
@@ -515,7 +587,7 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
                         );
                       })}
                       <td className="whitespace-nowrap">
-                        <Button size="sm" disabled={io.ro} onClick={() => ed((_, r) => IEP.fillRest(r, o.k, "y", null, busy))}>
+                        <Button size="sm" disabled={io.ro} title="還沒點的都當作「可以」；查到有課的當作「不行」" onClick={() => ed((_, r) => IEP.fillRest(r, o.k, "y", null, busy, "n"))}>
                           其餘都可
                         </Button>
                       </td>
@@ -542,28 +614,48 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
   const [sug, setSug] = useState<{ changes: PlanChange[]; un: { id: string; stu: string; why: string }[] } | null>(null);
   return (
     <Card className="no-print" title={<H>排定</H>}>
+      <Lead>按「排出時間」幫還沒排的學生找時間（已經排好的不會動），也可以在下面每一列自己選時間和地點。排好再到「通知」印開會通知。</Lead>
       <span id="iepPlan" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Button
           disabled={!R.meets.length || io.ro}
           onClick={() =>
             ed((d, r) => {
-              const res = IEP.schedule(d, r, { busy: io.busyOf(d, r) });
-              IEP.applyPlan(r, res);
+              // 已經排好的不動（可能已經印了通知）：當成固定的，只幫還沒排的找時間。要整個重排，先按「清除沒固定的」
+              const r2 = JSON.parse(JSON.stringify(r)) as Round;
+              r2.meets.forEach((m) => void (m.at && (m.pin = 1)));
+              const res = IEP.schedule(d, r2, { busy: io.busyOf(d, r) });
+              let n = 0;
+              r.meets.forEach((m) => {
+                const k = m.at || m.pin ? "" : res.at[m.id];
+                if (!k) return;
+                m.at = k;
+                m.room = res.room[m.id] || "";
+                n++;
+              });
+              const kept = r.meets.filter((m) => m.at).length - n;
               setUn(Object.fromEntries(res.un.map((u) => [u.id, u.why])));
-              toast("排好 " + Object.keys(res.at).length + " 場" + (res.un.length ? "，" + res.un.length + " 場排不進去" : ""));
+              toast((n ? "幫 " + n + " 位排好時間" : "沒有新排的") + (kept ? "，已經排好的 " + kept + " 位沒有動" : "") + (res.un.length ? "，" + res.un.length + " 位排不進去" : ""));
             })
           }
         >
           排出時間
         </Button>
-        <Button disabled={io.ro} onClick={() => (setUn({}), ed((_, r) => r.meets.forEach((m) => !m.pin && ((m.at = ""), (m.room = "")))))}>
+        <Button
+          disabled={io.ro}
+          onClick={() => {
+            const n = R.meets.filter((m) => m.at && !m.pin).length;
+            if (n && !confirm("清掉 " + n + " 位排好、但還沒固定的時間和地點？\n\n固定的（自己選的）不會動。清掉之後可以再按「排出時間」重排。")) return;
+            setUn({});
+            void ed((_, r) => r.meets.forEach((m) => !m.pin && ((m.at = ""), (m.room = ""))));
+          }}
+        >
           清除沒固定的
         </Button>
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="text-sm text-mute">印出來比對：</span>
-        <Button size="sm" disabled={!meets.length} onClick={() => onPrint("mts")} title="一位學生一個表（列＝日期、欄＝節次）：○ 都可以、寫名字＝誰不行、★ 已排">
+        <Button size="sm" disabled={!meets.length} onClick={() => onPrint("mts")} title="一位學生一個表（列＝日期、欄＝節次）：○ 都可以；其他格列出每個人 ○ 可以、╳ 不行、？ 還沒填；★ 已排">
           <Printer size={15} />
           媒合表（依學生・誰不行）
         </Button>
@@ -684,7 +776,7 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                         </Select>
                       </td>
                       <td className="px-2 py-2">
-                        <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => setM((mm) => void (mm.room = e.target.value))}>
+                        <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => setM((mm) => void ((mm.room = e.target.value), mm.at && (mm.pin = 1)))}>
                           <option value="">（未定）</option>
                           {rooms.map((r) => (
                             <option key={r}>{r}</option>
@@ -756,7 +848,7 @@ export function NoticeOpts({ R, o, setO, per, setPer, cm, children }: { R: Round
       )}
       <label className="inline-flex items-center gap-1.5 text-sm text-mute">
         回條交回
-        <Input type="date" disabled={io.ro} value={String(R.cdue || "")} onChange={(e) => io.edit(R.id, (_, r) => void (r.cdue = e.target.value))} />
+        <DateField label="回條交回" disabled={io.ro} empty value={String(R.cdue || "")} onSave={(v) => io.edit(R.id, (_, r) => void (r.cdue = v))} />
       </label>
       {children}
     </div>
@@ -818,12 +910,13 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
   useEffect(() => {
     if (!x.online || !pub || io.ro || Date.now() - pulled.current < 60000) return;
     pulled.current = Date.now();
+    let n = 0;
     void io
       .edit(R.id, async (d, r) => {
-        const n = await pull(x.scope, d, r);
-        if (n) toast("收到 " + n + " 份新的回覆");
+        n = await pull(x.scope, d, r);
         if (!n) return false;
       })
+      .then((ok) => ok && n > 0 && toast("收到 " + n + " 份新的回覆"))
       .catch(() => {});
   });
 
@@ -865,6 +958,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
   };
 
   const done = people.filter((o) => o.done).length;
+  const nx = nextStep(D, R, { online: x.online && !io.ro, ids });
   const TABS: [Tab, string, string][] = [
     ["list", "名單與時段", meets.length + " 位"],
     ["pub", "發布", pub ? "已發布" : "還沒發布"],
@@ -886,14 +980,14 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
           <small className="text-sm font-normal text-mute">{[R.kind, R.d1 ? md(R.d1) + "～" + md(R.d2 || "") : "", R.due ? md(R.due) + " 前回覆" : ""].filter(Boolean).join("・")}</small>
         </h3>
         <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <span>
-            回覆 <b>{done}</b>/{people.length} 人 {bar(done, people.length, "bg-ok")}
+          <span title="老師、家長填好的人數（線上填的、紙本登錄好的都算）">
+            已填 <b>{done}</b>/{people.length} 人 {bar(done, people.length, "bg-ok")}
+          </span>
+          <span title="這位學生的必要出席者都填好了，可以排時間">
+            填齊的學生 <b>{ready}</b>/{meets.length} 位 {bar(ready, meets.length, "bg-warn")}
           </span>
           <span>
-            可以排 <b>{ready}</b>/{meets.length} 場 {bar(ready, meets.length, "bg-warn")}
-          </span>
-          <span>
-            已排 <b>{fixed.length}</b>/{meets.length} 場 {bar(fixed.length, meets.length, "bg-ink")}
+            排好時間 <b>{fixed.length}</b>/{meets.length} 位 {bar(fixed.length, meets.length, "bg-ink")}
           </span>
           {cms.length > 1 && (
             <label className="ml-auto inline-flex items-center gap-2">
@@ -909,16 +1003,35 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
             </label>
           )}
         </div>
+        <div className={cx("iepnext", nx.tone)}>
+          {nx.tone === "done" ? <CircleCheck size={20} aria-hidden /> : nx.tone === "wait" ? <Hourglass size={20} aria-hidden /> : <ArrowRight size={20} aria-hidden />}
+          <p>{nx.text}</p>
+          {(tab !== nx.tab || (nx.alt && tab !== nx.alt.tab)) && (
+            <span className="flex flex-wrap gap-2">
+              {tab !== nx.tab && (
+                <Button size="sm" tone="primary" onClick={() => setTab(nx.tab)}>
+                  {nx.btn}
+                </Button>
+              )}
+              {nx.alt && tab !== nx.alt.tab && (
+                <Button size="sm" onClick={() => setTab(nx.alt!.tab)}>
+                  {nx.alt.btn}
+                </Button>
+              )}
+            </span>
+          )}
+        </div>
         <div role="tablist" aria-label="步驟" className="ieptabs">
           {TABS.map(([k, n, sub], i) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
               <span>{"①②③④⑤"[i]}</span>
               {n}
               {sub && <small>{sub}</small>}
+              {nx.tab === k && tab !== k && <i className="nextdot" title="下一步在這裡" />}
             </button>
           ))}
         </div>
-        {cmF && <p className="mt-2 text-[12.5px] text-mute">下面的名單、回覆、排定和印出來的東西都只有這位個管的學生。</p>}
+        {cmF && <p className="mt-2 text-sm text-mute">下面的名單、回覆、排定和印出來的東西都只有這位個管的學生。</p>}
       </Card>
       {tab === "list" && <Adjust D={D} R={R} ed={(fn) => void ed(fn)} meets={meets} />}
       {tab === "pub" && <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} ids={ids} onPrint={(w) => openPr(w)} />}
@@ -926,6 +1039,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {tab === "plan" && <Plan D={D} R={R} ed={ed} meets={meets} onPrint={(w) => openPr(w)} />}
       {tab === "note" && (
         <Card className="no-print" title={<H>通知</H>}>
+          <Lead>印開會通知單給每位出席的人（老師、家長）。</Lead>
           {!fixed.length ? (
             <p className="text-sm text-mute">排好時間才能印通知</p>
           ) : (

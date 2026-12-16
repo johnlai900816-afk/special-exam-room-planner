@@ -1,13 +1,13 @@
 "use client";
 /* 一次調查的「QR 與連結」（舊版 iep.js qrSec）：印 QR 小單（一張 3／4／6 份）、複製全部連結、每個人的狀態、
-   發布／更新線上內容／結束調查、重新產生（這台電腦沒有鑰匙時）。
+   發布／更新線上表單／結束調查、重新產生（這台電腦沒有鑰匙時）。
    新版另外有「填空堂」：出席的老師登入就看得到，不用連結（R.inv）。 */
 import { Copy, QrCode, RefreshCw, Send } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { failText, toast } from "@/components/Toast";
 import { Badge, Button, Card, Note, Select } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
-import { closeOnline, publish, regen, urlOf } from "@/lib/nx/iepOnline";
+import { closeOnline, once, publish, pull, regen, syncKeys, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet, togglePaper } from "@/lib/nx/iepPaper";
 import { inMeets } from "@/lib/nx/iepCm";
 import { isParent, parentLineText, teacherLineText, type Per } from "@/lib/nx/iepPrint";
@@ -26,7 +26,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   D: RcData;
   R: Round;
   ro: boolean;
-  onEdit(fn: (D: RcData, R: Round) => Promise<void> | void): Promise<boolean>;
+  onEdit(fn: (D: RcData, R: Round) => void | false | Promise<void | false>): Promise<boolean>;
   per: Per;
   setPer(v: Per): void;
   priv: Priv;
@@ -50,6 +50,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   const miss = [!R.due && "回覆期限", !R.slots.length && "時段", !R.meets.length && "學生"].filter(Boolean) as string[];
   const over = IEP.pubLimits(D, R);
   const noKey = pub ? list.filter((o) => R.tokH?.[o.k] && !urlOf(R, o.k)) : [];
+  const noKeyTodo = noKey.filter((o) => !st.get(o.k));
   const teachers = list.filter((o) => o.k.startsWith("t:"));
   const inv = Object.values(x.data.records.iepInvite).filter((v) => v.roundId === R.id);
   const qrRef = useDrawQr(qr);
@@ -70,10 +71,13 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
     run(async () => {
       if (IEP.expMs(R) < Date.now()) return toast("回覆期限已過，請先改期限");
       let n = 0;
-      await onEdit(async (d, r) => {
-        n = await publish(x.scope, d, r);
-      });
-      toast("已發布 " + n + " 份");
+      const step = once((d, r) => publish(x.scope, d, r));
+      if (
+        await onEdit(async (d, r) => {
+          n = await step(d, r);
+        })
+      )
+        toast("已發布 " + n + " 份");
     });
   const copyLinks = () => {
     const L = list.map((o) => [IEP.salute(o.name, o.meets.map((y) => y.role).join("、"), o.teacher), urlOf(R, o.k)]).filter((y) => y[1]);
@@ -93,6 +97,18 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
   return (
     <Card className="no-print" title={<>QR 與連結 {pub > 0 && <small className="text-sm font-normal text-mute">已發布 {pub} 份{R.pubAt ? "・" + new Date(R.pubAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</small>}</>}>
       <div className="flex flex-col gap-3">
+        {ok && (
+          <p className="text-[15px] leading-relaxed text-ink2">
+            {!pub ? (
+              <>按「發布連結」，系統會幫每位老師、家長各做一個自己的連結和 QR；之後再用 LINE 傳給他們，或印出來發。</>
+            ) : (
+              <>
+                連結做好了。<b>老師</b>：按下面「LINE 訊息」用 LINE 傳，點開就能填；<b>家長</b>：印家長通知單或傳 LINE；<b>不用手機的人</b>：在表格「方式」點成「紙本」，印紙本時段表。
+              </>
+            )}
+          </p>
+        )}
+        {ok && paper.size > 0 && <Note>收回紙本後，到「③ 回覆與媒合」→「依人」，把他勾的時間點進去（點一下 ○、再點 ╳…），最後按「其餘都可」。</Note>}
         {!ok && (
           <>
             <p className="text-sm text-mute">{x.demo ? "範例資料不能發布線上連結。" : ro ? "過渡期不能發布線上連結。" : "線上連結要先登入。"}可以印紙本時段表給每個人填。</p>
@@ -107,26 +123,61 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
         {miss.length > 0 && <Note tone="warn">還沒填：{miss.join("、")}</Note>}
         {over.length > 0 && <Note tone="warn">{over.map((o) => IEP.pubLimitText(o)).join("；")}</Note>}
         {noKey.length > 0 && (
-          <Note tone="warn">
-            這台電腦沒有 {noKey.length} 位的連結（在別台電腦發布的）。按「重新產生」會換新連結，舊的立刻失效。
-            {noKey.length > 1 && ok && (
-              <Button
-                size="sm"
-                className="ml-2"
-                disabled={busyBtn}
-                onClick={() =>
-                  confirm("重新產生 " + noKey.length + " 位的連結？舊的連結會失效。") &&
-                  run(async () => {
-                    await onEdit(async (d, r) => {
-                      await regen(x.scope, d, r, noKey.map((o) => o.k));
-                    });
-                  })
-                }
-              >
-                <RefreshCw size={15} />
-                全部重新產生
-              </Button>
+          <Note tone={noKeyTodo.length ? "warn" : "default"}>
+            <b>這台電腦看不到 {noKey.length} 位的連結：</b>
+            {noKey
+              .slice(0, 8)
+              .map((o) => o.name + (st.get(o.k) ? "（已填）" : ""))
+              .join("、")}
+            {noKey.length > 8 ? " 等 " + noKey.length + " 位" : ""}
+            <br />
+            {!noKeyTodo.length ? (
+              <>他們都已經填好了，不用處理。</>
+            ) : x.admin ? (
+              <>
+                連結是在另一台電腦產生的，還沒存到雲端；<b>對方手上的連結還是可以用</b>。
+                <br />
+                怎麼辦：請到當初產生連結的那台電腦，打開這一頁一次，連結會自動存到雲端；回到這台按「再抓一次」就有了。
+              </>
+            ) : (
+              <>
+                連結只存在當初發布的那台電腦；<b>對方手上的連結還是可以用</b>。要印 QR 或傳連結，請用那台電腦。
+              </>
             )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {x.admin && ok && (
+                <Button
+                  size="sm"
+                  disabled={busyBtn}
+                  onClick={() =>
+                    run(async () => {
+                      const n = await syncKeys(x.scope, [R]);
+                      toast(n ? "拿到 " + n + " 位的連結" : "雲端還沒有，請到產生連結的那台電腦打開這一頁");
+                    })
+                  }
+                >
+                  <RefreshCw size={15} />
+                  再抓一次
+                </Button>
+              )}
+              {noKeyTodo.length > 0 && ok && (
+                <Button
+                  size="sm"
+                  disabled={busyBtn}
+                  onClick={() =>
+                    confirm(
+                      "找不到那台電腦，幫還沒填的 " + noKeyTodo.length + " 位換新連結？\n\n" + noKeyTodo.map((o) => o.name).join("、") + "\n\n他們手上的舊連結會失效，換好之後要把新的連結或 QR 再給他們一次。",
+                    ) &&
+                    run(async () => {
+                      const step = once((d, r) => regen(x.scope, d, r, noKeyTodo.map((o) => o.k)));
+                      if (await onEdit(async (d, r) => void (await step(d, r)))) toast("換好了，記得把新的連結或 QR 給他們");
+                    })
+                  }
+                >
+                  找不到那台電腦：幫還沒填的 {noKeyTodo.length} 位換新連結
+                </Button>
+              )}
+            </div>
           </Note>
         )}
         {ok && (
@@ -147,17 +198,24 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                   <Copy size={15} />
                   複製全部連結
                 </Button>
-                <Button disabled={busyBtn || miss.length > 0 || over.length > 0} onClick={doPublish}>
-                  更新線上內容
+                <Button disabled={busyBtn || miss.length > 0 || over.length > 0} onClick={doPublish} title="改了學生、日期或節次之後按這裡，大家打開連結看到的才會是新的；連結和 QR 不會變">
+                  更新線上表單
                 </Button>
                 <Button
                   tone="danger"
                   disabled={busyBtn}
                   onClick={() =>
-                    confirm("結束線上調查？連結會立刻失效，線上的回覆會刪掉（已讀回的留著）。") &&
+                    confirm("結束線上調查？\n\n會先把還沒讀進來的回覆讀進來，然後所有連結和 QR 立刻失效，不能再填。\n已經填好的時間都會留著。") &&
                     run(async () => {
-                      await onEdit(async (_, r) => closeOnline(x.scope, r));
-                      toast("舊連結都失效了");
+                      // 先讀回最後一批（結束時線上的回覆會刪掉，沒讀進來的就不見了）
+                      let got = -1;
+                      const ok1 = await onEdit(async (d, r) => {
+                        got = await pull(x.scope, d, r);
+                        if (!got) return false;
+                      });
+                      if (got < 0 || (got > 0 && !ok1)) return toast("還沒結束：最後的回覆沒有存成功，請再按一次「結束調查」");
+                      const step = once((_, r) => closeOnline(x.scope, r));
+                      if (await onEdit(async (d, r) => void (await step(d, r)))) toast((got ? "讀進 " + got + " 份新的回覆，" : "") + "調查已結束，舊連結都失效了");
                     })
                   }
                 >
@@ -198,7 +256,9 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
               run(async () => {
                 let added = 0,
                   n = 0;
-                await onEdit(async (d, r) => {
+                // 先加家長（存好），再發布：分兩次存，存檔被搶先重做時不會加兩次、也不會連兩次
+                const ok1 = await onEdit((d, r) => {
+                  added = 0;
                   const req = IEP.ensure(d).cfg.req["家長"] ? 1 : 0;
                   r.meets.forEach((m) => {
                     if (m.p.some((y) => y[1].split("、").includes("家長"))) return;
@@ -208,9 +268,15 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                     added++;
                   });
                   r.par = 1;
-                  n = await publish(x.scope, d, r);
                 });
-                toast("已加 " + added + " 位家長、發布 " + n + " 份連結");
+                if (!ok1) return;
+                const step = once((d, r) => publish(x.scope, d, r));
+                if (
+                  await onEdit(async (d, r) => {
+                    n = await step(d, r);
+                  })
+                )
+                  toast("已加 " + added + " 位家長、發布 " + n + " 份連結");
               })
             }
           />
@@ -263,10 +329,28 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                           type="button"
                           className="ml-1 text-[12px] text-mute underline"
                           aria-label={"清掉 " + o.name + " 填的"}
-                          onClick={() =>
-                            confirm("清掉 " + o.name + " 填的時間？會變回「未填」，排時間不會用到；對方可以用原本的連結重填。") &&
-                            void onEdit((_, r) => IEP.clearWeb(r, o.k))
-                          }
+                          onClick={() => {
+                            // 家長（不是名冊上的老師）的連結只能送出一次：要重填就得換新連結
+                            const oneTime = !o.teacher && pub > 0 && !!R.tokH?.[o.k] && ok;
+                            if (oneTime) {
+                              if (!confirm("清掉 " + o.name + " 填的時間？\n\n會變回「未填」，排時間不會用到。\n家長的連結只能送出一次，所以會順便換一個新連結（舊的連結和已經印好的 QR 會失效），要把新的連結或 QR 再給他一次。")) return;
+                              const step = once((d, r) => regen(x.scope, d, r, [o.k]));
+                              void run(async () => {
+                                const done = await onEdit(async (d, r) => {
+                                  await pull(x.scope, d, r); // 先讀回他最新的，清掉才不會之後又冒出來
+                                  await step(d, r);
+                                  IEP.clearWeb(r, o.k);
+                                });
+                                if (done) toast("清掉了，也換好新連結，記得把新的連結或 QR 給他");
+                              });
+                              return;
+                            }
+                            if (confirm("清掉 " + o.name + " 填的時間？\n\n會變回「未填」，排時間不會用到。\n他用原本的連結打開，還會看到之前勾的格子；請他改好再按一次「送出」。"))
+                              void onEdit(async (d, r) => {
+                                if ((r.pub || []).length) await pull(x.scope, d, r); // 先讀回他最新的，清掉才不會之後又冒出來
+                                IEP.clearWeb(r, o.k);
+                              }).catch((e) => toast(failText(e)));
+                          }}
                         >
                           清掉
                         </button>
@@ -306,14 +390,18 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                           tone="ghost"
                           disabled={busyBtn}
                           onClick={() =>
-                            confirm("重新產生 " + o.name + " 的連結？舊的連結會失效。") &&
+                            confirm("幫 " + o.name + " 換一個新連結？\n\n他手上的舊連結（含已經印好的 QR）會失效，換好之後要把新的連結或 QR 再給他一次。") &&
                             run(async () => {
                               // 已經填過的（例：測試亂填）：問要不要一起清掉，清掉才會變回「未填」、排時間也不會用到舊的
                               const clr = !!st.get(o.k) && confirm(o.name + " 之前填過了。要一起清掉之前填的嗎？\n（清掉：變回「未填」，排時間不會用到舊的；不清：重填後新的會蓋過舊的）");
-                              await onEdit(async (d, r) => {
-                                await regen(x.scope, d, r, [o.k]);
-                                if (clr) IEP.clearWeb(r, o.k);
-                              });
+                              const step = once((d, r) => regen(x.scope, d, r, [o.k]));
+                              if (
+                                await onEdit(async (d, r) => {
+                                  await step(d, r);
+                                  if (clr) IEP.clearWeb(r, o.k);
+                                })
+                              )
+                                toast("換好了，記得把新的連結或 QR 給 " + o.name);
                             })
                           }
                         >

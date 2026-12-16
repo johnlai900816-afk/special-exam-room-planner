@@ -231,6 +231,7 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
   return (
     <div className="flex flex-col gap-4">
       <Card title="建立調查">
+        <p className="mb-3 text-[15px] leading-relaxed text-ink2">照順序填：① 會議種類和日期 ② 要問哪幾節 ③ 選學生，最後按右下角「{online ? "建立並產生 QR" : "建立"}」。出席的老師、家長會自動帶入。</p>
         <div className="grid max-w-[720px] grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_1fr]">
           <span className={F}>會議</span>
           <Select aria-label="會議" value={N.kind} onChange={(e) => set({ kind: e.target.value })}>
@@ -262,7 +263,7 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
             ))}
             <label className="inline-flex min-h-10 items-center gap-1.5 text-sm">
               <input type="checkbox" className="size-4" checked={N.ps.includes(LUNCH)} onChange={(e) => set({ ps: orderPs(D, N.ps.filter((x) => x !== LUNCH).concat(e.target.checked ? [LUNCH] : [])), pick: [], force: [] })} />
-              中午 12:30–13:00
+              午休 12:30–13:00
             </label>
           </div>
           <span className={F}>回覆期限</span>
@@ -303,7 +304,10 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
         <SlotGrid G={G} onPick={(k) => set({ pick: N.pick.includes(k) ? N.pick.filter((x) => x !== k) : [...N.pick, k] })} onForce={(k) => set({ force: N.force.includes(k) ? N.force.filter((x) => x !== k) : [...N.force, k] })} />
       </Card>
       {!online && <p className="text-sm text-mute">線上連結要登入新版（不是範例資料）；沒有也可以建立，出席的老師在「填空堂」回覆，或印紙本時段表。</p>}
-      <div className="flex justify-end gap-2">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border border-line bg-card/95 p-3 backdrop-blur">
+        <span className="mr-auto text-sm text-ink2">
+          已選 <b>{N.sids.length}</b> 位學生・{np ? "只問勾的 " + np + " 節" : "問 " + kept + " 節"}
+        </span>
         {canCancel && <Button onClick={onCancel}>取消</Button>}
         <Button tone="primary" disabled={busyBtn || io.ro} onClick={create}>
           {online ? "建立並產生 QR" : "建立"}

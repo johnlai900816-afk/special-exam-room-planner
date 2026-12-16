@@ -130,3 +130,6 @@ export function groupByCm(D: RcData, R: Round, meets: Meet[]): { cmK: string; cm
 
 /** 短名字（格子裡放得下）：老師去掉「老師」，家長留「○○家長」 */
 export const shortName = (w: Who) => w.name.replace(/老師$/, "");
+const isPar = (w: Who) => w.role.split("、").includes("家長");
+/** 格子裡每個人的短名字：家長只寫「家長」（同一場有兩位家長才寫名字），老師去掉「老師」 */
+export const nickOf = (w: Who, all: Who[]) => (isPar(w) && all.filter(isPar).length < 2 ? "家長" : shortName(w));

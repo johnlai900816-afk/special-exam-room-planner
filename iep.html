@@ -8,7 +8,7 @@
 <title>IEP 會議時間調查</title>
 <style>
 /* 給老師、家長用手機打開的公開頁：不用登入，字大、按鈕大 */
-:root{--bg:#f6f2ea;--card:#fffdf8;--line:#e6dfd2;--ink:#2a2620;--mute:#857b6c;--acc:#2f6a5b;--acc-l:#e3efe9;--bad:#a8321f;--serif:"Noto Serif TC","Source Han Serif TC","PMingLiU",serif}
+:root{--bg:#f6f2ea;--card:#fffdf8;--line:#e6dfd2;--ink:#2a2620;--mute:#6b6255;--acc:#2f6a5b;--acc-l:#e3efe9;--bad:#a8321f;--serif:"Noto Serif TC","Source Han Serif TC","PMingLiU",serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Microsoft JhengHei","PingFang TC",sans-serif;padding-bottom:120px}
 main{max-width:640px;margin:0 auto;padding:18px 14px}
@@ -17,11 +17,14 @@ h1{font-family:var(--serif);font-size:21px;margin:0 0 4px;letter-spacing:.04em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 14px}
 .card h2{font-family:var(--serif);font-size:17px;margin:0 0 8px}
 ul.stu{margin:0;padding-left:1.2em}ul.stu li{margin:2px 0}
-.day h2{display:flex;justify-content:space-between;align-items:center}
-.day h2 button{font:inherit;font-size:13.5px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:5px 10px;color:var(--ink)}
-.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-.cell{min-height:64px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font:inherit;color:var(--ink);padding:6px 4px;text-align:center;cursor:pointer;line-height:1.3}
-.cell b{display:block;font-size:16px}.cell small{display:block;font-size:12px;color:var(--mute)}
+.day h2{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+.day h2 .dayb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.day h2 button{font:inherit;font-size:15px;min-height:44px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 12px;color:var(--ink);touch-action:manipulation}
+.day h2 button.on{background:var(--acc-l);border-color:var(--acc);color:var(--acc);font-weight:bold}
+.day h2 button.dayclr{font-size:14px;color:var(--mute)}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px}
+.cell{min-height:64px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font:inherit;color:var(--ink);padding:6px 4px;text-align:center;cursor:pointer;line-height:1.3;touch-action:manipulation}
+.cell b{display:block;font-size:16px}.cell small{display:block;font-size:13px;color:var(--mute)}
 .cell.on{background:var(--acc);border-color:var(--acc);color:#fff}.cell.on small{color:#e8f3ee}
 .cell.on::after{content:"有空";display:block;font-size:12px;font-weight:bold}
 textarea{width:100%;min-height:70px;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px}
@@ -32,6 +35,11 @@ textarea{width:100%;min-height:70px;font:inherit;border:1px solid var(--line);bo
 .bar button:disabled{opacity:.5}
 .msg{padding:14px;border-radius:12px;background:var(--acc-l);margin:0 0 14px}
 .msg.bad{background:#fbe9e4;color:var(--bad)}
+.msg.ok{background:var(--acc-l);border:2px solid var(--acc);font-size:17px}
+.msg.warn{background:#fff3d6;border:1px solid #e8cf9f}
+.how{font-size:17px;line-height:1.7;color:var(--ink);background:#fff7e0;border:2px solid #e8cf9f;border-radius:14px;padding:12px 14px 12px 2.2em;margin:0 0 14px}
+.how li{margin:2px 0}
+.retry{font:inherit;font-size:17px;padding:10px 22px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink)}
 .note{font-size:13.5px;color:var(--mute)}
 .lg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:0 0 10px}
 .lg i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;border:1px solid var(--line)}
@@ -47,9 +55,10 @@ textarea{width:100%;min-height:70px;font:inherit;border:1px solid var(--line);bo
 // 所有畫面文字都經過 esc；不用 inline onclick，事件一律用 addEventListener
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const K=new URLSearchParams(location.search).get('k')||'';
-let DOC=null,FREE=new Set(),FN=null,dirty=false;
-function fail(m){$('app').innerHTML='<div class="msg bad">'+esc(m)+'</div>';$('bar').hidden=true;}
+// 連結後面被黏上別的字（例：提醒訊息的「網址　謝謝！」）也認得：只取開頭的英數字
+const K=((new URLSearchParams(location.search).get('k')||'').match(/^[A-Za-z0-9]{24,64}/)||[''])[0];
+let DOC=null,FREE=new Set(),FN=null,dirty=false,SENT=false,DRAFT=false,last={el:null,t:0};
+function fail(m){$('app').innerHTML='<div class="msg bad">'+esc(m)+'</div><p><button type="button" class="retry" data-retry="1">再試一次</button></p>';$('bar').hidden=true;}
 // 外部元件帶完整性檢查碼（SRI）：CDN 上的檔案被換掉時瀏覽器會拒絕執行；升級版本時一起重算
 const SRI={'app-compat.js':'sha384-ZaR6mWzmJtrRibZ1Vm7SoHFr8OXjyAuGAXalGDKqbxFT18oi/z+oZLIRFkpeNor1',
   'functions-compat.js':'sha384-hB0JJ4rNFhrwFXdiM7+wikJ3oIxttbx7D6zdYANzqbCt8CL8nLpOgbABsh5Mp3WC',
@@ -69,36 +78,88 @@ async function start(){
   const fns=firebase.app().functions('asia-east1');FN={get:fns.httpsCallable('iepGetSurvey'),send:fns.httpsCallable('iepSubmit')};
   await reload();
 }
-async function reload(){try{const x=(await FN.get({k:K})).data,p=x.resp||{};DOC=Object.assign(x,{free:p.free||[],note:p.note||'',at:p.at||0,n:p.n||0});FREE=IEP.webInit(DOC);draw();}
-  catch(e){fail(errMsg(e));}}
+// quiet：讀不到也不要把整頁換成錯誤（例：送出被擋下後，重讀一次看已經收到的）
+async function reload(quiet){try{const x=(await FN.get({k:K})).data,p=x.resp||{};DOC=Object.assign(x,{free:p.free||[],note:p.note||'',at:p.at||0,n:p.n||0});
+    FREE=new Set([...IEP.webInit(DOC)].filter(k=>(DOC.keys||[]).includes(k)));loadDraft();draw();return true;}
+  catch(e){if(!quiet)fail(errMsg(e));return false;}}
 // 錯誤：伺服器給的是固定的中文說明，直接顯示；其他一律說網路問題
-function errMsg(e){const c=String(e&&e.code||'').replace('functions/','');return ['not-found','resource-exhausted','failed-precondition','invalid-argument'].includes(c)&&e.message?e.message:'網路連不上或系統忙碌，請稍後再試。';}
+function errMsg(e){const c=String(e&&e.code||'').replace('functions/','');
+  if(c==='resource-exhausted')return '現在同時在填的人比較多，請等 10 分鐘後再試一次（也可以關掉 Wi-Fi，改用手機網路）。';
+  return ['not-found','failed-precondition','invalid-argument'].includes(c)&&e.message?e.message:'網路連不上或系統忙碌，請稍後再試。';}
 function closed(){return DOC.exp&&Date.now()>DOC.exp;}
 function locked(){return closed()||(DOC.once===1&&(DOC.n||0)>0);}
-function draw(){const d=DOC,G=IEP.webGrid(d,FREE),ro=locked();
+// 頁面開著過了期限：點了沒反應的話會以為壞了，重畫出「已經過了回覆期限」
+function lockNow(){if(!locked())return false;draw();window.scrollTo(0,0);return true;}
+// 還沒送出的先存在這支手機（LINE、iPhone 切去看課表再回來常會重新整理，點好的就不見了）
+const DK='iepDraft:'+K;
+function saveDraft(){try{localStorage.setItem(DK,JSON.stringify({base:DOC.at||0,free:[...FREE],note:DOC.note||''}));}catch(e){}}
+function dropDraft(){try{localStorage.removeItem(DK);}catch(e){}}
+function loadDraft(){DRAFT=false;let d=null;try{d=JSON.parse(localStorage.getItem(DK)||'null');}catch(e){}
+  if(!d||typeof d!=='object')return;
+  if(locked()||+d.base!==(DOC.at||0)){dropDraft();return;}
+  const f=(Array.isArray(d.free)?d.free:[]).filter(k=>(DOC.keys||[]).includes(k)),note=String(d.note||'').slice(0,300);
+  if(f.length===FREE.size&&f.every(k=>FREE.has(k))&&note===(DOC.note||'')){dropDraft();return;}
+  FREE=new Set(f);DOC.note=note;dirty=true;DRAFT=true;}
+// 送出後又改：上面的「已經送出了」換成提醒（不整頁重畫，打字中的備註不會被打斷）
+function changed(){dirty=true;if(SENT){SENT=false;const m=document.querySelector('.msg.ok');if(m){m.className='msg warn';m.textContent='您又改了，改完請再按一次最下面的「送出修改」。';}}saveDraft();cnt();}
+function contact(){return '個管老師或'+(DOC.host||'特教組');}
+function cellHtml(c,ro){const on=FREE.has(c.k);return '<button type="button" class="cell'+(on?' on':'')+'" data-k="'+esc(c.k)+'" aria-pressed="'+(on?'true':'false')+'"'+(ro?' disabled':'')+'><b>'+esc(c.n)+'</b><small>'+esc(c.t)+'</small></button>';}
+// 「整天有空」只會加、不會取消（按兩下也一樣）；整天都點了才出現「取消這天」
+function dayBtns(day,ro){if(ro||!day.cells.length)return '';
+  return day.cells.every(c=>FREE.has(c.k))?'<button type="button" class="on" data-day="'+esc(day.date)+'" aria-pressed="true">✓ 整天有空</button><button type="button" class="dayclr" data-clr="'+esc(day.date)+'">取消這天</button>'
+    :'<button type="button" data-day="'+esc(day.date)+'" aria-pressed="false">整天有空</button>';}
+// 只更新這一天（不整頁重畫：備註、捲動位置都不動）
+function redrawDay(date){const card=[...document.querySelectorAll('.day')].find(el=>el.dataset.date===date),day=IEP.webGrid(DOC,FREE).find(x=>x.date===date);
+  if(!card||!day){draw();return;}
+  card.querySelector('.dayb').innerHTML=dayBtns(day,locked());
+  card.querySelectorAll('.cell').forEach(b=>{const on=FREE.has(b.dataset.k);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});}
+function draw(){const d=DOC,P=d.who==='p',G=IEP.webGrid(d,FREE),ro=locked(),U=P?'時段':'節次';
   let h='<h1>'+esc(d.kind||'IEP 會議')+'時間調查</h1><p class="sub">'+esc(d.title)+(d.round?'｜'+esc(d.round):'')+'</p>';
-  if(d.at)h+='<div class="msg">已收到您 '+esc(new Date(d.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+' 送出的回覆。'+(ro?'':'期限前都可以再修改，改完再按一次「送出」。')+'</div>';
-  if(closed())h+='<div class="msg bad">已經過了回覆期限，只能查看。如果時間有變動，請直接聯絡個管老師。</div>';
-  else if(ro)h+='<div class="msg">這個連結只能送出一次，已經送出了。如果要改，請聯絡個管老師。</div>';
+  if(SENT&&!dirty)h+='<div class="msg ok"><b>✓ 已經送出了，謝謝您！</b><br>可以直接關掉這個畫面。'+(ro?'':'期限前想改，再打開同一個連結就可以。')+'</div>';
+  else if(d.at)h+='<div class="msg">已收到您 '+esc(new Date(d.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+' 送出的回覆。'+(ro?'':'期限前都可以再修改，改完再按一次「送出」。')+'</div>';
+  if(DRAFT&&dirty&&!ro)h+='<div class="msg warn">您上次點的時間<b>還沒送出</b>，已經幫您留著。確認沒問題，請按最下面的「送出」。</div>';
+  if(closed())h+='<div class="msg bad">已經過了回覆期限，只能查看。如果時間有變動，請直接聯絡'+esc(contact())+'。</div>';
+  else if(ro)h+='<div class="msg">這個連結只能送出一次，已經送出了。如果要改，請聯絡'+esc(contact())+'。</div>';
+  if(!ro)h+='<ol class="how"><li>點您<b>可以參加</b>的'+U+'，點了會變<b>綠色</b>。<b>沒點的＝不能參加</b>。</li><li>每一天都要看，共 '+G.length+' 天（請往下滑）。</li><li>最後按最下面的<b>「送出」</b>。'+(d.once===1?'<b>這個連結只能送出一次</b>，送出後就不能改。':'')+'</li></ol>';
   h+='<div class="card"><h2>'+esc(d.name)+' 您好</h2><p style="margin:0 0 6px">想請您'+(d.stu.some(x=>x.q)?'出席':'參加')+'下列學生的會議：</p><ul class="stu">'+
     d.stu.map(x=>'<li>'+esc(x.c)+'　<span class="note">'+esc(x.r)+(x.cm?'・個管 '+esc(x.cm):'')+'</span></li>').join('')+'</ul>'+
-    '<p class="note" style="margin:8px 0 0">調查範圍：'+esc(IEP.fmtDate(d.d1))+'～'+esc(IEP.fmtDate(d.d2))+'。請在 <b>'+esc(IEP.fmtDate(d.due))+'</b> 前，點選您<b>有空</b>的節次後按「送出」。</p></div>';
+    '<p class="note" style="margin:8px 0 0">調查範圍：'+esc(IEP.fmtDate(d.d1))+'～'+esc(IEP.fmtDate(d.d2))+'。請在 <b>'+esc(IEP.fmtDate(d.due))+'</b> 前送出。有問題請找：<b>'+esc(d.host||'特教組')+'</b></p></div>';
   if(d.who==='p')h+='<div class="card note"><b>說明與同意</b><br>這份調查只用來安排孩子的 IEP 會議時間，由學校特教組與個管老師查看，不會用在其他地方。按「送出」即表示您同意學校使用您填的時段與備註安排會議。回覆保存期間：'+esc(d.keep)+'。</div>';
-  h+='<div class="lg"><span><i style="background:var(--acc)"></i>有空（您點選的）</span></div>';
-  G.forEach(day=>{h+='<div class="card day"><h2><span>'+esc(day.label)+'</span>'+(ro?'':'<button type="button" data-day="'+esc(day.date)+'">整天有空</button>')+'</h2><div class="cells">'+
-    day.cells.map(c=>'<button type="button" class="cell'+(c.on?' on':'')+'" data-k="'+esc(c.k)+'" aria-pressed="'+(c.on?'true':'false')+'"'+(ro?' disabled':'')+'><b>'+esc(c.n)+'</b><small>'+esc(c.t)+'</small></button>').join('')+'</div></div>';});
-  h+='<div class="card"><h2>備註（可不填）</h2><textarea id="note" maxlength="300" placeholder="例：週三下午要開會，其他時間都可以"'+(ro?' disabled':'')+'>'+esc(d.note||'')+'</textarea></div>';
+  h+='<div class="lg"><span><i style="background:var(--acc)"></i>綠色＝可以參加（您點的）</span><span><i style="background:#fff"></i>白色＝不能參加（沒點）</span></div>';
+  G.forEach(day=>{h+='<div class="card day" data-date="'+esc(day.date)+'"><h2><span>'+esc(day.label)+'</span><span class="dayb">'+dayBtns(day,ro)+'</span></h2><div class="cells">'+
+    day.cells.map(c=>cellHtml(c,ro)).join('')+'</div></div>';});
+  h+='<div class="card"><h2>備註（可不填）</h2><textarea id="note" maxlength="300" placeholder="只寫補充說明。可以的時間請點上面的格子，寫在這裡不會算進去"'+(ro?' disabled':'')+'>'+esc(d.note||'')+'</textarea></div>';
   $('app').innerHTML=h;$('bar').hidden=ro;cnt();}
-function cnt(){$('cnt').textContent='已選 '+FREE.size+' 節有空'+(dirty?'（還沒送出）':'');}
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!DOC||locked())return;
-  if(b.dataset.k){const k=b.dataset.k;if(FREE.has(k))FREE.delete(k);else FREE.add(k);b.classList.toggle('on',FREE.has(k));b.setAttribute('aria-pressed',FREE.has(k)?'true':'false');dirty=true;cnt();}
-  else if(b.dataset.day){const ks=DOC.keys.filter(k=>k.startsWith(b.dataset.day+'|')),all=ks.every(k=>FREE.has(k));ks.forEach(k=>{if(all)FREE.delete(k);else FREE.add(k);});dirty=true;draw();}});
-$('send').addEventListener('click',async()=>{if(!DOC||locked())return;const btn=$('send');btn.disabled=true;
-  const free=DOC.keys.filter(k=>FREE.has(k)),note=String(($('note')||{}).value||'').slice(0,300);
-  if(!free.length&&!confirm('您一節都沒有點選，表示這段期間都不能參加。確定送出嗎？')){btn.disabled=false;return;}
-  try{await FN.send({k:K,free,note});dirty=false;await reload();window.scrollTo(0,0);}
-  catch(e){alert('送出失敗：'+errMsg(e));}
-  btn.disabled=false;});
+function cnt(){const n=DOC?(DOC.keys||[]).filter(k=>FREE.has(k)).length:0,P=DOC&&DOC.who==='p';
+  $('cnt').textContent='已選 '+n+(P?' 個時段':' 節有空')+(dirty?'（還沒送出）':'');
+  const s=$('send');if(!s.dataset.busy){s.disabled=SENT&&!dirty;s.textContent=SENT&&!dirty?'✓ 已送出':DOC&&DOC.at&&dirty?'送出修改':'送出';}}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.retry){location.reload();return;}
+  if(!DOC||!(b.dataset.k||b.dataset.day||b.dataset.clr))return;
+  if(lockNow())return;
+  // 連點兩下（習慣滑鼠點兩下）只算一下
+  const t=Date.now();if(last.el===b&&t-last.t<400)return;last={el:b,t};
+  if(b.dataset.k){const k=b.dataset.k;if(FREE.has(k))FREE.delete(k);else FREE.add(k);changed();redrawDay(k.split('|')[0]);return;}
+  const date=b.dataset.day||b.dataset.clr,day=IEP.webGrid(DOC,FREE).find(x=>x.date===date);if(!day)return;
+  day.cells.forEach(c=>{if(b.dataset.day)FREE.add(c.k);else FREE.delete(c.k);});changed();redrawDay(date);});
+document.addEventListener('input',e=>{if(DOC&&e.target&&e.target.id==='note'){DOC.note=String(e.target.value||'').slice(0,300);changed();}});
+$('send').addEventListener('click',async()=>{if(!DOC)return;
+  if(lockNow()){alert(closed()?'已經過了回覆期限（'+IEP.fmtDate(DOC.due)+'），沒辦法再送出。時間有變動，請直接聯絡'+contact()+'。':'這個連結已經送出過了，要改請聯絡'+contact()+'。');return;}
+  const btn=$('send');if(btn.dataset.busy)return;
+  const P=DOC.who==='p',G=IEP.webGrid(DOC,FREE),free=DOC.keys.filter(k=>FREE.has(k)),note=String(($('note')||{}).value||'').slice(0,300);
+  const once=DOC.once===1?'\n\n（這個連結只能送出一次，送出後就不能改。）':'';
+  const none=G.filter(g=>g.cells.length&&!g.cells.some(c=>FREE.has(c.k))).map(g=>g.label);
+  if(!free.length){if(!confirm('您一'+(P?'個時段':'節')+'都沒有點，表示這段期間都不能參加。確定送出嗎？'+once))return;}
+  else if(none.length){if(!confirm('下面 '+none.length+' 天您一格都沒點，會當作整天都不能參加：\n'+none.join('、')+'\n\n還沒點完請按「取消」繼續點；真的都不行再按「確定」。'+once))return;}
+  else if(once&&!confirm('確定送出嗎？您點了 '+free.length+(P?' 個時段':' 節')+'可以參加。'+once))return;
+  btn.dataset.busy='1';btn.disabled=true;btn.textContent='送出中…';
+  try{const r=(await FN.send({k:K,free,note})).data||{};
+    // 直接用送出的結果（不再讀一次：訊號不好時，送成功了卻顯示「網路連不上」）
+    Object.assign(DOC,{free,note,at:+r.at||Date.now(),n:+r.n||((DOC.n||0)+1)});FREE=new Set(free);dirty=false;SENT=true;DRAFT=false;dropDraft();
+    delete btn.dataset.busy;draw();window.scrollTo(0,0);}
+  catch(e){delete btn.dataset.busy;cnt();
+    if(String(e&&e.code||'').replace('functions/','')==='failed-precondition'){await reload(true);alert(errMsg(e));}
+    else alert('送出失敗：'+errMsg(e)+'\n\n您點的還留在畫面上，等一下再按一次「送出」就可以。');}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 start();
 </script>
