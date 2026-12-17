@@ -61,4 +61,40 @@ function mirrorPath(tok, round, h) {
   return `schools/${tok.sid}/terms/${tok.termId}/iep/${round}/responses/${h}`;
 }
 
-module.exports = { ID_RE, TERM_RE, ROUND_RE, HASH_RE, SLOT_RE, PK_RE, LIM, PUBLIC, WRITE, mayTouch, cleanDoc, mirrorPath };
+/* 老師用連結填的回覆，也抄到他的填空堂邀請（2026-12 板橋：用 LINE 連結填好了，登入系統還一直說「還沒填」）。
+   邀請：schools/{sid}/terms/{tid}/iepInvite/{調查}_{老師}（web/lib/nx/iepSync.ts inviteId）。不是老師（家長 n:、其他 x:）回傳 '' */
+const TID_RE = /^[^/]{1,60}$/;
+function invitePath(tok, round, pk) {
+  if (!mirrorPath(tok, round, '0'.repeat(64)) || typeof pk !== 'string' || !pk.startsWith('t:')) return '';
+  const tid = pk.slice(2);
+  if (!TID_RE.test(tid) || tid === '.' || tid === '..' || tid.startsWith('__')) return '';
+  return `schools/${tok.sid}/terms/${tok.termId}/iepInvite/${round}_${tid}`;
+}
+
+/** 時間戳記（Firestore Timestamp、毫秒、Date）→ 毫秒；沒有回傳 0 */
+function toMs(v) {
+  if (!v) return 0;
+  if (typeof v === 'number') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  return 0;
+}
+
+/** 連結的回覆 → 填空堂邀請要改的欄位（free、note、ansAt、seen）；不比邀請上的回覆新就不改，回傳 null。
+    只收這份邀請的時段；rev、updatedBy、updatedAt 由呼叫的人加 */
+function invitePatch(inv, resp) {
+  if (!inv || !resp) return null;
+  const at = toMs(resp.at);
+  if (!(at > (+inv.ansAt || 0))) return null;
+  const keys = new Set(Array.isArray(inv.keys) ? inv.keys : []);
+  const pick = (a) => [...new Set((Array.isArray(a) ? a : []).filter((k) => typeof k === 'string' && keys.has(k)))];
+  return {
+    free: pick(resp.free),
+    note: String(resp.note || '').slice(0, 300),
+    ansAt: at,
+    // 他在手機上看到的時段；舊的回覆沒有＝當作看到現在全部的
+    seen: Array.isArray(resp.seen) ? pick(resp.seen) : [...keys],
+  };
+}
+
+module.exports = { ID_RE, TERM_RE, ROUND_RE, HASH_RE, SLOT_RE, PK_RE, LIM, PUBLIC, WRITE, mayTouch, cleanDoc, mirrorPath, invitePath, invitePatch, toMs };

@@ -8,11 +8,17 @@ import { useState } from "react";
 import { useAdmin } from "@/components/AdminShell";
 import { useApply } from "@/components/admin/useApply";
 import { toast } from "@/components/Toast";
-import { Button, Card, Input, Select, SectionTitle, Textarea } from "@/components/ui";
+import { Button, Card, Input, Note, Select, SectionTitle, Textarea } from "@/components/ui";
 import { IEP } from "@/lib/iep";
 import { diffHeads, parseHeads } from "@/lib/nx/iepHead";
 import { nowOf, parseGrid, srcOf, type IepSrc } from "@/lib/nx/iepNow";
+import { iepLeft } from "@/lib/nx/term";
 import type { RcData } from "@/lib/types";
+
+/** 名冊上找得到這位老師（IEP.tKey 是 t: 開頭）；找不到的導師不會收到填空堂邀請、也不會標他的課 */
+const onRoster = (D: RcData, name: string) => IEP.tKey(D, name).startsWith("t:");
+const ymd = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const mdOf = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? +s.slice(5, 7) + "/" + +s.slice(8, 10) : "");
 
 const list = (v: string) => [...new Set(v.split(/[、,，;；\s]+/).map((x) => x.trim()).filter(Boolean))];
 
@@ -31,6 +37,23 @@ export function IepSettings() {
   const S = (D.settings || {}) as { iepAvoidSubj?: string[]; iepPreferSubj?: string[] };
   const teachers = [...D.teachers].sort((a, b) => (a.role === "資源班" ? 0 : 1) - (b.role === "資源班" ? 0 : 1));
   const cfg = (fn: (c: ReturnType<typeof IEP.ensure>["cfg"], d: RcData) => unknown, done = "已存檔") => edit((d) => fn(IEP.ensure(d).cfg, d), done);
+  // 2026-12 板橋：改出席名單的設定不會改到已經建立的調查，存檔時講清楚（toast 4 秒就消失，改的那張卡片再留一行黃字）
+  const left = iepLeft(D).n;
+  const later = "之後新建的調查會用新設定" + (left ? "；進行中的 " + left + " 份調查要到調查裡按『全部照名冊重新帶入』" : "");
+  const [hint, setHint] = useState("");
+  const mark = (where: string) => (ok: boolean) => {
+    if (ok && left) setHint(where);
+    return ok;
+  };
+  const cfgP = (where: string, fn: Parameters<typeof cfg>[0], done = later) => cfg(fn, done).then(mark(where));
+  const hintNote = (at: string) =>
+    hint === at ? (
+      <div className="mt-3">
+        <Note tone="warn">
+          {later}（在「① 名單與時段」）。已經發連結的，帶入後再到「② 發布」按「更新線上表單」。
+        </Note>
+      </div>
+    ) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -38,13 +61,13 @@ export function IepSettings() {
         <div className="flex flex-wrap gap-x-4">
           {IEP.ROLES.map((role) => (
             <label key={role} className="inline-flex min-h-10 items-center gap-1.5 text-[15px]">
-              <input type="checkbox" className="size-5" disabled={lock} checked={!!c.req[role]} onChange={(e) => cfg((x) => void (x.req[role] = e.target.checked ? 1 : 0))} />
+              <input type="checkbox" className="size-5" disabled={lock} checked={!!c.req[role]} onChange={(e) => cfgP("req", (x) => void (x.req[role] = e.target.checked ? 1 : 0))} />
               {role}
             </label>
           ))}
         </div>
         <label className="mt-2 flex min-h-10 items-center gap-1.5 text-[15px]">
-          <input type="checkbox" className="size-5" disabled={lock} checked={!!c.subj} onChange={(e) => cfg((x) => void (x.subj = e.target.checked ? 1 : 0))} />
+          <input type="checkbox" className="size-5" disabled={lock} checked={!!c.subj} onChange={(e) => cfgP("req", (x) => void (x.subj = e.target.checked ? 1 : 0))} />
           邀請資源班科目的原班任課老師
         </label>
         <div className="mt-3 flex flex-wrap items-center gap-x-4">
@@ -57,19 +80,24 @@ export function IepSettings() {
                 disabled={lock}
                 checked={(c.skip || []).includes(role)}
                 onChange={(e) =>
-                  cfg((x) => {
-                    const s = new Set(x.skip || []);
-                    if (e.target.checked) s.add(role);
-                    else s.delete(role);
-                    if (s.size) x.skip = [...s];
-                    else delete x.skip;
-                  }, e.target.checked ? "之後帶入的出席名單不會有" + role + "；已建立的調查按「照名冊重新帶入」" : "已存檔")
+                  cfgP(
+                    "req",
+                    (x) => {
+                      const s = new Set(x.skip || []);
+                      if (e.target.checked) s.add(role);
+                      else s.delete(role);
+                      if (s.size) x.skip = [...s];
+                      else delete x.skip;
+                    },
+                    e.target.checked ? "之後帶入的出席名單不會有" + role + (left ? "；進行中的 " + left + " 份調查要到調查裡按『全部照名冊重新帶入』" : "") : later,
+                  )
                 }
               />
               {role}
             </label>
           ))}
         </div>
+        {hintNote("req")}
       </Card>
 
       <Card title="開會通知單">
@@ -79,7 +107,7 @@ export function IepSettings() {
             className="min-w-0 flex-1"
             aria-label="開會通知單的聯絡電話"
             disabled={lock}
-            placeholder="例：02-2966-6498 轉 751、752"
+            placeholder="例：02-1234-5678 轉 123"
             defaultValue={c.phone || ""}
             key={"ph" + (c.phone || "")}
             onBlur={(e) => {
@@ -117,14 +145,14 @@ export function IepSettings() {
                         disabled={lock}
                         defaultValue={a[1] || ""}
                         key={a[0] + a[1]}
-                        onBlur={(e) => e.target.value.trim() !== (a[1] || "") && cfg((x) => void (x.admin[i] && (x.admin[i][1] = e.target.value.trim())))}
+                        onBlur={(e) => e.target.value.trim() !== (a[1] || "") && cfgP("admin", (x) => void (x.admin[i] && (x.admin[i][1] = e.target.value.trim())))}
                       />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input type="checkbox" className="size-5" aria-label="必要" disabled={lock} checked={!!a[2]} onChange={(e) => cfg((x) => void (x.admin[i] && (x.admin[i][2] = e.target.checked ? 1 : 0)))} />
+                      <input type="checkbox" className="size-5" aria-label="必要" disabled={lock} checked={!!a[2]} onChange={(e) => cfgP("admin", (x) => void (x.admin[i] && (x.admin[i][2] = e.target.checked ? 1 : 0)))} />
                     </td>
                     <td className="px-2 py-1.5 text-right">
-                      <button type="button" aria-label="移除" disabled={lock} className="inline-flex size-10 items-center justify-center rounded-full text-mute hover:bg-hover" onClick={() => cfg((x) => void x.admin.splice(i, 1), "已移除")}>
+                      <button type="button" aria-label="移除" disabled={lock} className="inline-flex size-10 items-center justify-center rounded-full text-mute hover:bg-hover" onClick={() => cfgP("admin", (x) => void x.admin.splice(i, 1), "已移除。" + later)}>
                         <X size={16} />
                       </button>
                     </td>
@@ -153,12 +181,13 @@ export function IepSettings() {
               const k = t ? "t:" + t : n.trim() ? IEP.tKey(D, n.trim()) : "";
               if (!k) return toast("請選老師或打姓名");
               if (c.admin.some((a) => a[0] === k)) return toast("已經在名單裡");
-              void cfg((x) => void x.admin.push([k, r.trim() || "行政", 0]), "已加入").then((ok) => ok && (setT(""), setN(""), setR("")));
+              void cfgP("admin", (x) => void x.admin.push([k, r.trim() || "行政", 0]), "已加入。" + later).then((ok) => ok && (setT(""), setN(""), setR("")));
             }}
           >
             加入
           </Button>
         </div>
+        {hintNote("admin")}
       </Card>
 
       <Card title="排時段的科目提示">
@@ -204,13 +233,14 @@ export function IepSettings() {
             ))}
           </datalist>
           <HeadPaste
+            D={D}
             cur={head}
             lock={ro("classes") || busy}
             onApply={(h) =>
               edit((d) => {
                 const hh = (d.classHead = (d.classHead || {}) as Record<string, string>);
                 Object.assign(hh, h);
-              }, "已匯入 " + Object.keys(h).length + " 班導師")
+              }, "已匯入 " + Object.keys(h).length + " 班導師。" + later).then(mark("head"))
             }
           />
           {!cls.length ? (
@@ -218,29 +248,33 @@ export function IepSettings() {
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2">
               {cls.map((k) => (
-                <label key={k} className="flex items-center gap-2">
-                  <b className="min-w-[3em]">{k}</b>
-                  <Input
-                    className="min-w-0 flex-1"
-                    list="iuTN"
-                    aria-label={k + " 導師"}
-                    disabled={ro("classes") || busy}
-                    defaultValue={head[k] || ""}
-                    key={k + (head[k] || "")}
-                    onBlur={(e) => {
-                      const v = e.target.value.trim();
-                      if (v === (head[k] || "")) return;
-                      void edit((d) => {
-                        const h = (d.classHead = (d.classHead || {}) as Record<string, string>);
-                        if (v) h[k] = v;
-                        else delete h[k];
-                      });
-                    }}
-                  />
-                </label>
+                <div key={k}>
+                  <label className="flex items-center gap-2">
+                    <b className="min-w-[3em]">{k}</b>
+                    <Input
+                      className="min-w-0 flex-1"
+                      list="iuTN"
+                      aria-label={k + " 導師"}
+                      disabled={ro("classes") || busy}
+                      defaultValue={head[k] || ""}
+                      key={k + (head[k] || "")}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v === (head[k] || "")) return;
+                        void edit((d) => {
+                          const h = (d.classHead = (d.classHead || {}) as Record<string, string>);
+                          if (v) h[k] = v;
+                          else delete h[k];
+                        }, later).then(mark("head"));
+                      }}
+                    />
+                  </label>
+                  {head[k] && !onRoster(D, head[k]) && <p className="ml-[3.5em] text-[13px] text-bad">名冊裡找不到這位老師（請從清單選名冊上的姓名）</p>}
+                </div>
               ))}
             </div>
           )}
+          {hintNote("head")}
         </Card>
       </div>
     </div>
@@ -248,7 +282,7 @@ export function IepSettings() {
 }
 
 /** 貼上導師名單：從 Excel 複製「班級、導師」兩欄貼上，先看新增幾班、換人幾班，再匯入 */
-function HeadPaste({ cur, lock, onApply }: { cur: Record<string, string>; lock: boolean; onApply(h: Record<string, string>): unknown }) {
+function HeadPaste({ D, cur, lock, onApply }: { D: RcData; cur: Record<string, string>; lock: boolean; onApply(h: Record<string, string>): unknown }) {
   const [txt, setTxt] = useState("");
   const P = txt.trim() ? parseHeads(txt) : null;
   const d = P ? diffHeads(cur, P.heads) : null;
@@ -265,6 +299,19 @@ function HeadPaste({ cur, lock, onApply }: { cur: Record<string, string>; lock: 
         disabled={lock}
         onChange={(e) => setTxt(e.target.value)}
       />
+      {P && n > 0 && (
+        // 2026-12 板橋：逐班列出讀到的姓名，匯入前看得出「王　明」有沒有被切成「王」
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {Object.keys(P.heads)
+            .sort()
+            .map((k) => (
+              <li key={k} className={onRoster(D, P.heads[k]) ? "" : "text-bad"}>
+                {k} {P.heads[k]}
+                {onRoster(D, P.heads[k]) ? "" : "（名冊裡找不到）"}
+              </li>
+            ))}
+        </ul>
+      )}
       {P && d && (
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
           <span>
@@ -292,6 +339,7 @@ function HeadPaste({ cur, lock, onApply }: { cur: Record<string, string>; lock: 
 function NowTimetable({ D, lock, edit }: { D: RcData; lock: boolean; edit: (fn: (d: RcData) => unknown, done?: string) => unknown }) {
   const src = srcOf(D);
   const now = nowOf(D);
+  const at = String((D.settings as { iepNowAt?: string } | undefined)?.iepNowAt || "");
   const P = D.periods || [];
   const ts = D.teachers.filter((t) => t.role === "資源班");
   const [open, setOpen] = useState("");
@@ -310,6 +358,9 @@ function NowTimetable({ D, lock, edit }: { D: RcData; lock: boolean; edit: (fn: 
       else delete all[tid];
       if (Object.keys(all).length) st.iepNow = all;
       else delete st.iepNow;
+      // 2026-12 板橋：記下登錄的日期，畫面上提醒「正在用哪天登錄的課表」
+      if (Object.keys(all).length) st.iepNowAt = ymd(new Date());
+      else delete st.iepNowAt;
     }, msg);
   const parsed = open && txt.trim() ? parseGrid(txt, P) : null;
   return (
@@ -329,6 +380,15 @@ function NowTimetable({ D, lock, edit }: { D: RcData; lock: boolean; edit: (fn: 
         ))}
       </div>
       {src === "" && <p className="mt-1 text-sm text-mute">排課系統裡排的是下學期時，改成「用目前課表」</p>}
+      {src !== "" && (
+        <div className="mt-2">
+          <Note tone="warn">
+            {!Object.keys(now).length
+              ? "選了「" + (src === "now" ? "用目前課表" : "兩個都算") + "」，但還沒有登錄任何老師的目前課表：資源班老師在這裡的課不會被扣掉。"
+              : "正在用" + (at ? " " + mdOf(at) + " 登錄的" : "之前登錄的") + "目前課表" + (src === "both" ? "（加上排課系統的課表）" : "，不是排課系統的課表") + "。開學換了課表，要重新登錄，或改回「用排課系統的正式課表」。"}
+          </Note>
+        </div>
+      )}
       <div className="mt-3 flex flex-col gap-2">
         {ts.map((t) => {
           const c = now[t.id] || {};

@@ -1,7 +1,8 @@
 "use client";
 /* 管理者端外框（IA.md：今天、學生、排課、段考、IEP 會議、點名、統計、設定）。桌機左側欄；手機底部四格＋「更多」。
    資料來源是 lib/nx/session.tsx 的 admin（管理者／編輯登入讀全部；沒登入是範例資料的管理者視角）。
-   側欄底下可以「以老師身分看」：登入時是唯讀預覽（照規則過濾），範例資料時直接切到那位老師。 */
+   側欄底下可以「以老師身分看」：登入時是唯讀預覽（照規則過濾），範例資料時直接切到那位老師。
+   2026-12 板橋：手機底部列放「IEP 會議」（設定收進「更多」）；管理者也能調「字的大小」（側欄底下、手機的「更多」）。 */
 import {
   BarChart3,
   CalendarRange,
@@ -20,14 +21,14 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { applyFontSize, applyTheme } from "@/lib/prefs";
+import { applyFontSize, applyTheme, getFontSize, setFontSize, type FontSize } from "@/lib/prefs";
 import type { Loaded, Repo } from "@/lib/repo";
 import type { Board } from "@/lib/schedule";
 import type { RcData } from "@/lib/types";
 import { useNx, type AdminArea, type Nx } from "@/lib/nx/session";
 import { OLD_APP } from "@/lib/oldApp";
 import { Toaster } from "./Toast";
-import { Brand, Card, Select, cx } from "./ui";
+import { Brand, Card, Seg, Select, cx } from "./ui";
 
 const I = 20;
 const ic = (C: typeof Sun) => <C size={I} strokeWidth={1.7} />;
@@ -41,8 +42,8 @@ export const ADMIN_NAV = [
   { href: "/admin/stats/", label: "統計", icon: ic(BarChart3) },
   { href: "/admin/settings/", label: "設定", icon: ic(Settings) },
 ];
-/** 手機底部列放這幾個，其他收在「更多」 */
-const MOBILE = ["/admin/", "/admin/students/", "/admin/sched/", "/admin/settings/"];
+/** 手機底部列放這幾個，其他收在「更多」（2026-12 板橋：IEP 會議常在手機上用，設定很少用） */
+const MOBILE = ["/admin/", "/admin/students/", "/admin/sched/", "/admin/iep/"];
 
 /** 管理者頁面裡用：資料一定已經讀好（AdminShell 會擋） */
 export interface AdminCtx {
@@ -76,7 +77,7 @@ function PreviewPicker({ onPick }: { onPick?: () => void }) {
       </span>
       <Select
         aria-label="以老師身分看"
-        className="min-h-9 py-0 text-sm"
+        className="min-h-10 py-0 text-base"
         value=""
         onChange={(e) => {
           const t = e.target.value;
@@ -95,6 +96,26 @@ function PreviewPicker({ onPick }: { onPick?: () => void }) {
         ))}
       </Select>
     </label>
+  );
+}
+
+/** 字的大小（和老師的「我的設定」同一個設定，存在這台瀏覽器）；只在讀好資料之後才畫，不會和預先產生的頁面對不起來 */
+function FontPick() {
+  const [fs, setFs] = useState<FontSize>(() => getFontSize());
+  return (
+    <div className="flex flex-col gap-1 text-[13px] text-mute">
+      <span>字的大小</span>
+      <Seg<FontSize>
+        label="字的大小"
+        value={fs}
+        options={[
+          ["md", "標準"],
+          ["lg", "大"],
+          ["xl", "特大"],
+        ]}
+        onChange={(v) => (setFs(v), setFontSize(v))}
+      />
+    </div>
   );
 }
 
@@ -171,7 +192,7 @@ export function AdminShell({ title, children, needData = true }: { title: string
   );
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="nx-shell flex min-h-dvh">
       <aside className="no-print sticky top-0 hidden h-dvh w-[236px] shrink-0 flex-col overflow-y-auto border-r border-line bg-bg px-4 pt-[22px] pb-[18px] md:flex">
         <Link href="/admin/" className="px-2 pb-[26px]">
           <Brand sub={sub} />
@@ -180,6 +201,7 @@ export function AdminShell({ title, children, needData = true }: { title: string
           {ADMIN_NAV.map((n) => navLink(n))}
         </nav>
         <div className="mt-auto flex flex-col gap-3 border-t border-line px-2 pt-3.5">
+          {ok && <FontPick />}
           <PreviewPicker />
           <UserBox />
         </div>
@@ -265,7 +287,8 @@ export function AdminShell({ title, children, needData = true }: { title: string
             <nav className="flex flex-col gap-0.5" aria-label="更多">
               {ADMIN_NAV.filter((n) => !MOBILE.includes(n.href)).map((n) => navLink(n, () => setMore(false)))}
             </nav>
-            <div className="mt-3 border-t border-line pt-3">
+            <div className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
+              <FontPick />
               <PreviewPicker onPick={() => setMore(false)} />
             </div>
           </div>

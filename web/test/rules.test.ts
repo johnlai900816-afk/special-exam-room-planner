@@ -336,6 +336,35 @@ describe("IEP：老師自己開的調查、填空堂邀請、線上回覆（新�
     await assertFails(getDocs(collection(r1(), T + "/iep/r1/responses")));
     await assertFails(setDoc(doc(r2(), T + "/iep/r1/responses/" + "b".repeat(64)), { pk: "x" }));
   });
+  it("done（在別的地方填好了）：發起人寫、被邀請的老師不能改", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), T + "/iepInvite/r1_k1"), { ...inv(), ...meta(1) }));
+    await assertSucceeds(updateDoc(doc(r2(), T + "/iepInvite/r1_k1"), { done: "paper", ...stamp("uR2", 2) }));
+    await assertFails(updateDoc(doc(k1(), T + "/iepInvite/r1_k1"), { done: "", ...stamp("uK1", 3) }));
+    await assertFails(updateDoc(doc(r2(), T + "/iepInvite/r1_k1"), { done: "x".repeat(11), ...stamp("uR2", 3) }));
+  });
+  it("連結的鑰匙備份 iep/{調查}/keys/main：readers 與管理者讀寫；別的老師不行（2026-12 板橋）", async () => {
+    const K = T + "/iep/r1/keys/main";
+    const body = { json: JSON.stringify({ tok: { "t:k1": ["key", "a".repeat(64)] } }) };
+    await assertFails(setDoc(doc(r1(), K), { ...body, ...stamp("uR1", 1) }));
+    await assertFails(getDoc(doc(r1(), K)));
+    await assertFails(getDoc(doc(k1(), K)));
+    await assertSucceeds(getDoc(doc(r2(), K)));
+    await assertSucceeds(setDoc(doc(r2(), K), { ...body, ...stamp("uR2", 1) }));
+    await assertSucceeds(getDoc(doc(r2(), K)));
+    await assertFails(getDoc(doc(r1(), K)));
+    // rev 要 +1、只能有 json、只能叫 main
+    await assertFails(setDoc(doc(r2(), K), { ...body, ...stamp("uR2", 1) }));
+    await assertFails(setDoc(doc(r2(), K), { ...body, extra: 1, ...stamp("uR2", 2) }));
+    await assertFails(setDoc(doc(r2(), T + "/iep/r1/keys/other"), { ...body, ...stamp("uR2", 1) }));
+    await assertSucceeds(setDoc(doc(r2(), K), { ...body, ...stamp("uR2", 2) }));
+    await assertFails(setDoc(doc(r1(), K), { ...body, ...stamp("uR1", 3) }));
+    await assertSucceeds(getDoc(doc(editor(), K)));
+    await assertSucceeds(setDoc(doc(admin(), K), { ...body, ...stamp("uAdmin", 3) }));
+    await assertFails(deleteDoc(doc(r1(), K)));
+    await assertSucceeds(deleteDoc(doc(r2(), K)));
+    // 調查單不存在：老師讀不到
+    await assertFails(getDoc(doc(r2(), T + "/iep/nope/keys/main")));
+  });
 });
 
 describe("管理者端的寫入（phase 3a）：老師、班級、學生、private", () => {

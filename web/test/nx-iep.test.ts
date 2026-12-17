@@ -66,3 +66,26 @@ describe("回覆抄到新位置", () => {
     expect(C.mirrorPath(null, "a", H)).toBe("");
   });
 });
+
+describe("老師用連結填的回覆抄到填空堂", () => {
+  const C2 = CORE_JS as unknown as {
+    invitePath(tok: unknown, round: string, pk: string): string;
+    invitePatch(inv: unknown, resp: unknown): Record<string, unknown> | null;
+  };
+  const tok = { sid: "s1", termId: "115-1", r: "iepab12" };
+  it("只有老師（t:）、調查單對得上才有路徑", () => {
+    expect(C2.invitePath(tok, "iepab12", "t:r1")).toBe("schools/s1/terms/115-1/iepInvite/iepab12_r1");
+    expect(C2.invitePath(tok, "iepab12", "n:s1")).toBe("");
+    expect(C2.invitePath(tok, "other", "t:r1")).toBe("");
+    expect(C2.invitePath(tok, "iepab12", "t:a/b")).toBe("");
+    expect(C2.invitePath({ r: "iepab12" }, "iepab12", "t:r1")).toBe("");
+  });
+  it("比邀請上的回覆新才抄；只收這份邀請的時段", () => {
+    const inv = { keys: ["2026-12-07|5", "2026-12-08|5"], ansAt: 1000 };
+    expect(C2.invitePatch(inv, { free: [], at: 900 })).toBeNull();
+    expect(C2.invitePatch(inv, { free: [], at: 1000 })).toBeNull();
+    const p = C2.invitePatch(inv, { free: ["2026-12-07|5", "2099-01-01|1"], note: "x".repeat(400), at: { toMillis: () => 2000 }, seen: ["2026-12-07|5"] })!;
+    expect(p).toEqual({ free: ["2026-12-07|5"], note: "x".repeat(300), ansAt: 2000, seen: ["2026-12-07|5"] });
+    expect(C2.invitePatch({ keys: inv.keys }, { free: [], at: 5 })!.seen).toEqual(inv.keys);
+  });
+});

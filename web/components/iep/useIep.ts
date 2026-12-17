@@ -1,7 +1,7 @@
 "use client";
 /* 我的 IEP 的資料操作：調查單存在 iep/{id}（json＝iep.js 的 round），寫入一律 Repo.put 帶 rev；
    發過填空堂邀請（R.inv）的調查單，每次存檔順便更新 iepInvite（內容一樣的不寫）。 */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { failText, toast } from "@/components/Toast";
 import { IEP, type Busy, type Round } from "@/lib/iep";
 import type { IepRoundDoc } from "@/lib/model";
@@ -50,6 +50,35 @@ export function useIepSource(): IepSource {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* 存檔狀態（2026-12 板橋：網路慢時點了格子沒反應、斷線也看不出來，老師不知道哪些有存到）。
+   調查頁最上面顯示：存檔中…（N 個）／已存檔 10:32／沒有存到（N 個） */
+export interface SaveState {
+  /** 還在排隊或正在存的改動 */
+  pending: number;
+  /** 最後一次存好的時間（ms） */
+  at: number;
+  /** 上次成功之後，沒存到的改動數 */
+  failed: number;
+  /** 最後一次失敗的原因（白話） */
+  why: string;
+}
+let saveState: SaveState = { pending: 0, at: 0, failed: 0, why: "" };
+const saveSubs = new Set<() => void>();
+function setSave(f: (s: SaveState) => SaveState) {
+  saveState = f(saveState);
+  saveSubs.forEach((cb) => cb());
+}
+export function useSaveState(): SaveState {
+  return useSyncExternalStore(
+    (cb) => {
+      saveSubs.add(cb);
+      return () => void saveSubs.delete(cb);
+    },
+    () => saveState,
+    () => saveState,
+  );
+}
 /** 調查單 json 的上限（和 firestore.rules 的 iepShape 一樣） */
 const JSON_CAP = 800000;
 /** 這份調查單有沒有填空堂的邀請要跟著更新 */
@@ -186,6 +215,7 @@ export function useIep() {
               continue;
             }
             toast(failText(e));
+            setSave((st) => ({ ...st, failed: st.failed + 1, why: failText(e) }));
             return false;
           }
           // 調查單已經存好了：填空堂的邀請另外重試（不要再跑一次 fn，像「切換紙本」跑兩次就切回去了）
@@ -205,7 +235,18 @@ export function useIep() {
           }
         }
       };
-      const p = queue.current.then(run, run);
+      const track = async (): Promise<boolean> => {
+        let ok = false;
+        try {
+          ok = await run();
+          return ok;
+        } finally {
+          // fn 自己回傳 false（沒有要改）也算正常：只有真的寫失敗才算沒存到（run 裡已經跳過訊息）
+          setSave((st) => ({ ...st, pending: Math.max(0, st.pending - 1), ...(ok ? { at: Date.now(), failed: 0, why: "" } : {}) }));
+        }
+      };
+      setSave((st) => ({ ...st, pending: st.pending + 1 }));
+      const p = queue.current.then(track, track);
       queue.current = p.catch(() => {});
       return p;
     },

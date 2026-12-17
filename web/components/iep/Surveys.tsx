@@ -50,12 +50,13 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
   const cur = rounds.find((r) => r.id === pick) || rounds[rounds.length - 1] || null;
   const online = x.online && !io.ro;
 
-  // 連結的鑰匙：和雲端（staff/iepkeys，只有管理者／編輯）互相補，換電腦也拿得到
+  // 連結的鑰匙：和雲端（iep/{調查}/keys/main；管理者另外有 staff/iepkeys）互相補，換電腦也拿得到。
+  // 老師自己開的調查也備份（2026-12 板橋：公用電腦發布、關掉分頁，連結就只剩印好的 QR）
   const [, setKeysTick] = useState(0);
   // 換了任何一個連結都要再對一次（舊版只看數量：重新產生一位的連結時不會同步）
   const keySig = keySigOf(rounds);
   useEffect(() => {
-    if (!x.admin || x.demo || !x.online || !keySig) return;
+    if (x.demo || !x.online || !keySig) return;
     let alive = true;
     syncKeys(x.scope, IEP.ownRounds(x.D, x.tid, 0))
       .then((n) => alive && n > 0 && setKeysTick((t) => t + 1))
@@ -64,7 +65,7 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keySig, x.admin, x.demo, x.online]);
+  }, [keySig, x.demo, x.online]);
 
   // 填空堂的回覆讀回調查單（比上次新的才收）
   const merging = useRef(false);
@@ -91,7 +92,7 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
     io.edit(rid, async (d, r) => {
       if (!r.slots.length || !r.meets.length) return false;
       if (IEP.expMs(r) < Date.now()) {
-        toast("回覆期限已過，請先改期限");
+        toast("回覆期限已經過了，發布不了。請到「① 名單與時段」把回覆期限改到今天以後。");
         return false;
       }
       n = await step(d, r);

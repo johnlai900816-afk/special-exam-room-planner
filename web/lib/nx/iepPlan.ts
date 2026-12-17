@@ -162,7 +162,7 @@ export function quickSuggest(D: RcData, R: Round, n = 3, ctx?: unknown): QuickOp
     time: f.time,
     ok: r.ok && !room,
     why: [
-      r.ok ? (r.miss.length ? "選邀不能來：" + r.miss.join("、") : "必要的人都有空") : r.bad.join("、") + " 不能來",
+      r.ok ? (r.miss.length ? "邀請的人不能來：" + r.miss.join("、") : "必要的人都有空") : r.bad.join("、") + " 不能來",
       room ? m2.room + " 已有會議" : "",
       sj ? "原班" + sj + (hint === "avoid" ? "（主科）" : "") : "",
     ]

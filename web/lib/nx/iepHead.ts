@@ -15,6 +15,25 @@ export interface HeadParse {
   bad: string[];
 }
 
+const title = (w: string) => w.replace(/(老師|導師|教師)$/, "").trim();
+const word = (w: string) => !!w && !/^(班級|導師|姓名|班|級任|級任導師)$/.test(w) && /[一-鿿]/.test(w);
+/** 去掉班級後剩下的字取姓名：Tab、逗號等分欄，第一個有中文的欄位。
+    2026-12 板橋：名冊常用全形空白對齊兩個字的姓名（「王　明」），欄位裡被空白切開、有單一個字的片段接回去
+    （合起來 2–4 個中文字才接；「王明 李四」這種兩個完整姓名的不接，取第一個）。 */
+function pickName(rest: string): string {
+  for (const f of rest.split(/[\t,，、:：;；|()（）]/)) {
+    const ws = f
+      .split(/\s+/)
+      .map(title)
+      .filter(word);
+    if (!ws.length) continue;
+    const all = title(ws.join(""));
+    if (ws.length > 1 && ws.some((w) => w.length === 1) && /^[一-鿿]{2,4}$/.test(all)) return all;
+    return ws[0];
+  }
+  return "";
+}
+
 export function parseHeads(text: string): HeadParse {
   const heads: Record<string, string> = {},
     bad: string[] = [];
@@ -38,11 +57,7 @@ export function parseHeads(text: string): HeadParse {
         k = m3[1];
         rest = line.replace(m3[0], " ");
       }
-      const name = rest
-        .replace(/[\t,，、:：;；|()（）]/g, " ")
-        .split(/\s+/)
-        .map((w) => w.replace(/(老師|導師|教師)$/, "").trim())
-        .filter((w) => w && !/^(班級|導師|姓名|班|級任|級任導師)$/.test(w) && /[一-鿿]/.test(w))[0];
+      const name = pickName(rest);
       if (!k || !name) {
         if (!/^(班級|導師)/.test(line)) bad.push(line);
         return;

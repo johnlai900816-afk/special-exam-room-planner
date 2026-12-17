@@ -2,11 +2,11 @@
 /* 一次調查的頁面（舊版 iep.js roundPage）：上面是進度與「看哪位個管」，下面五個分頁：① 名單與時段 ② 發布 ③ 回覆與媒合（依學生／依課表／依人） ④ 排定 ⑤ 通知；最下面是預覽區。
    要印的東西只有一個預覽區（#outArea），列印時只印這裡（iep.css／globals.css 的列印規則）。
    寫入一律 useIep().edit（Repo.put 帶 rev）。 */
-import { ArrowRight, CircleCheck, Hourglass, Printer, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Printer, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { failText, toast } from "@/components/Toast";
-import { Badge, Button, Card, Input, Seg, Select, cx } from "@/components/ui";
-import { IEP, type Round } from "@/lib/iep";
+import { Badge, Button, Card, Input, Note, Seg, Select, cx } from "@/components/ui";
+import { IEP, type Busy, type PersonSheet, type Round, type SlotInfo } from "@/lib/iep";
 import { pull, urlOf } from "@/lib/nx/iepOnline";
 import { paperSet } from "@/lib/nx/iepPaper";
 import { matchHtml, matchRows } from "@/lib/nx/iepMatch";
@@ -15,16 +15,19 @@ import { matchStuHtml, matchTtHtml, matchTtPages } from "@/lib/nx/iepMatchTt";
 import { groupByCm } from "@/lib/nx/iepCal";
 import { nextStep } from "@/lib/nx/iepNext";
 import { CalOverview, StuCards } from "./Match";
-import { blankSlipsHtml, noticesHtml, paperHtml, perOf, parentSlipsHtml, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
+import { blankSlipsHtml, hasParents, noticesHtml, paperHtml, perOf, parentSlipsHtml, printGaps, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
-import { LUNCH, SlotGrid, StuPicker, cutLine, md, orderPs } from "./Create";
+import { LUNCH, SlotGrid, StuPicker, cutLine, dateChecks, md, orderPs } from "./Create";
 import { PeopleEditor } from "./PeopleEditor";
-import { PRIV_OPTS, Publish, type Priv } from "./Publish";
-import { drawQr } from "./QrSlips";
+import { PplTable } from "./PplAnswers";
+import { ScrollX } from "./ScrollX";
+import { STEP_BODY, StepNav, toBody } from "./StepNav";
+import { NoticeLinePanel, PRIV_OPTS, Publish, RemindPanel, remindList, type Priv } from "./Publish";
+import { drawQr, QR_FAIL } from "./QrSlips";
 import { AiExplain } from "@/components/AiAsk";
 import { Problems, SuggestBox } from "@/components/Problems";
 import { applyPlanChanges, iepAiRequest, iepAiRestore, planProblems, planSuggest, type PlanChange } from "@/lib/nx/iepPlan";
-import { useIep, useIepSource } from "./useIep";
+import { useIep, useIepSource, useSaveState } from "./useIep";
 
 const SYM: Record<string, string> = { y: "○", n: "╳", m: "△" };
 const F = "text-[13px] text-mute";
@@ -130,14 +133,40 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
     <>
       <Card className="no-print" title={<H extra={(R.pub || []).length ? "改完到「發布」按「更新線上表單」" : ""}>名單與時段</H>}>
         <Lead>選要開會的學生、要問哪幾天哪幾節。承辦有課的節次已經先拿掉了。</Lead>
+        {/* 日期過了學期最後一天（寒暑假）、期限比第一天開會還晚 */}
+        {dateChecks(D, { d1: R.d1 || "", d2: R.d2 || "", due: R.due || "", pick: R.pick || [] }).warn.map((w) => (
+          <p key={w} className="mb-3 rounded-lg border border-warn/40 bg-warn-l px-3 py-2 text-[15px] text-warn">
+            {w}
+          </p>
+        ))}
+        {/* 缺導師原本只寫在收起來的出席名單裡，看不到（2026-12 板橋） */}
+        {noHr.length > 0 && (
+          <p className="mb-3 rounded-lg border border-bad/40 bg-bad-l px-3 py-2 text-[15px] text-bad">
+            {noHr.join("、")} 班還沒有設定導師：這幾班學生的導師不會收到調查和開會通知。
+            {io.tid ? "請告訴特教組在「IEP 會議 → 會議設定」填導師。" : (
+              <>
+                請到 <a className="font-bold underline" href="/admin/iep/?tab=cfg">會議設定</a> 最下面填導師，填好回來按下面的「全部照名冊重新帶入」
+                {(R.pub || []).length ? "，再到「發布」按「更新線上表單」" : ""}。
+              </>
+            )}
+          </p>
+        )}
         <div className="mb-3">
           <Button
             size="sm"
             disabled={ro || !R.meets.length}
-            onClick={() =>
-              confirm("全部 " + R.meets.length + " 場都照名冊重新帶入出席名單？（手動加的家長、專業人員和改過的必要／邀請會保留）") &&
-              ed((d, rr) => void rr.meets.forEach((m) => IEP.rederive(d, rr, m)))
-            }
+            onClick={() => {
+              if (!confirm("全部 " + R.meets.length + " 場都照名冊重新帶入出席名單？（手動加的家長、專業人員和改過的必要／邀請會保留）")) return;
+              // 手動拿掉的人不會自己回來：有的話問一次（2026-12 板橋）
+              const no = R.meets.flatMap((m) => (m.no || []).filter((k) => !k.startsWith("x:")).map((k) => IEP.stuLabel(IEP.stuOf(D, m.s)) + " 的 " + IEP.pName(D, R, k)));
+              const back = no.length > 0 && confirm("之前手動拿掉的 " + no.length + " 位：\n" + no.slice(0, 8).join("\n") + (no.length > 8 ? "\n…" : "") + "\n\n要不要也照名冊加回來？\n按「確定」加回來；按「取消」他們維持拿掉。");
+              void ed((d, rr) =>
+                rr.meets.forEach((m) => {
+                  if (back) m.no = (m.no || []).filter((k) => k.startsWith("x:"));
+                  IEP.rederive(d, rr, m);
+                }),
+              );
+            }}
           >
             全部照名冊重新帶入
           </Button>
@@ -446,8 +475,40 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
 }
 
 /** 每個分頁最上面的一行說明：這一頁是做什麼的（給第一次用的老師） */
+/** 存檔狀態（調查頁最上面）：存檔中／已存檔幾點幾分／沒有存到；還在存的時候關分頁先問 */
+function SaveLine() {
+  const s = useSaveState();
+  useEffect(() => {
+    if (!s.pending) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [s.pending]);
+  if (s.pending) return <span className="font-bold text-warn" role="status">存檔中…（{s.pending} 個改動），先不要關掉</span>;
+  if (s.failed) return <span className="font-bold text-bad" role="alert">剛才有 {s.failed} 個改動沒有存到：{s.why}。請確認網路，再點一次。</span>;
+  if (s.at) return <span className="text-mute" role="status">已存檔 {new Date(s.at).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>;
+  return null;
+}
+
 function Lead({ children }: { children: ReactNode }) {
   return <p className="mb-3 text-[15px] leading-relaxed text-ink2">{children}</p>;
+}
+
+/** 手機（639px 以下，Tailwind sm 以下）；預先產生的頁面一律當桌機 */
+const NARROW = "(max-width: 639px)";
+function useNarrow() {
+  return useSyncExternalStore(
+    (cb) => {
+      const q = window.matchMedia(NARROW);
+      q.addEventListener("change", cb);
+      return () => q.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
 }
 
 /* ── 回覆（依學生／依課表／依人） ── */
@@ -477,6 +538,7 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
     }
   };
   const [open, setOpen] = useState("");
+  const [pplOne, setPplOne] = useState(true);
   const doPull = () => {
     let n = -1;
     ed(async (d, r) => {
@@ -488,27 +550,20 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
     );
   };
   const people = pg.people.filter((o) => inMeets(o, ids));
-  const wait = people.filter((o) => !o.done && (o.teacher || R.par));
-  const keys = IEP.keysOf(R);
-  const inf = keys.map((k) => IEP.slotInfo(D, k));
+  // 一人一則的提醒（2026-12 板橋：一整段貼到群組，別人能點別人的連結）；發起人自己不列
+  const wait = remindList(D, R, ids);
+  const [rem, setRem] = useState(false);
+  const narrow = useNarrow();
   const notes = people.filter((o) => o.note);
-  const copyAll = () => {
-    const L = wait.map((o) => [o, urlOf(R, o.k)] as const).filter((y) => y[1]);
-    if (!L.length) return toast("這台電腦沒有連結");
-    navigator.clipboard?.writeText(L.map(([o, u]) => IEP.remindText(D, R, o, u)).join("\n\n")).then(
-      () => toast("已複製 " + L.length + " 則提醒"),
-      () => toast("沒辦法自動複製，請手動複製"),
-    );
-  };
   const pick = (id: string) => {
     setView("stu");
     setOpen(id);
     setTimeout(() => document.getElementById("c-" + id)?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
   };
   return (
-    <Card className="no-print" title={<H extra={"已填 " + people.filter((o) => o.done).length + " / " + people.length + " 人・填齊的學生 " + pg.meets.filter((y) => !ids || ids.has(y.m.id)).filter((y) => y.ready).length + " / " + meets.length + " 位"}>回覆與媒合</H>}>
+    <Card className="no-print" title={<H extra={"已填 " + people.filter((o) => o.done).length + " / " + people.length + " 人・都填好了的學生 " + pg.meets.filter((y) => !ids || ids.has(y.m.id)).filter((y) => y.ready).length + " / " + meets.length + " 位"}>回覆與媒合</H>}>
       <Lead>
-        看大家填了什麼、幫學生排時間。<b className="text-ok">綠色</b>＝必要出席的人都可以；<b className="text-warn">黃色</b>＝還有人沒填；<b className="text-bad">紅色</b>寫的是誰不行。點一格可以看每個人填什麼，也可以直接排在那一節。
+        看大家填了什麼、幫學生排時間。<b className="text-ok">綠色</b>＝必要出席的人都可以；<b className="text-warn">黃色</b>＝還有人還沒填；<b className="text-bad">紅色</b>寫的是誰不行。點一格可以看每個人填什麼，也可以直接排在那一節。
       </Lead>
       <span id="iepAns" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -516,11 +571,20 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
           label="怎麼看"
           value={view}
           onChange={setView}
-          options={[
-            ["stu", "依學生（誰不行）"],
-            ["cal", "依課表（誰可以）"],
-            ["ppl", "依人（手動登錄）"],
-          ]}
+          options={
+            // 手機上三個放不下，第三個會被擠出畫面（2026-12 板橋）
+            narrow
+              ? [
+                  ["stu", "依學生"],
+                  ["cal", "依課表"],
+                  ["ppl", "依人登錄"],
+                ]
+              : [
+                  ["stu", "依學生"],
+                  ["cal", "依課表（誰可以）"],
+                  ["ppl", "依人（手動登錄）"],
+                ]
+          }
         />
         <span className="grow" />
         {online && pub > 0 && (
@@ -529,11 +593,16 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
           </Button>
         )}
         {wait.length > 0 && pub > 0 && (
-          <Button size="sm" onClick={copyAll}>
-            複製提醒（{wait.length}）
+          <Button size="sm" aria-expanded={rem} onClick={() => setRem(!rem)}>
+            提醒還沒填的（{wait.length}）
           </Button>
         )}
       </div>
+      {rem && pub > 0 && (
+        <div className="mb-3">
+          <RemindPanel D={D} R={R} ids={ids} />
+        </div>
+      )}
       {notes.length > 0 && (
         <details className="mb-3">
           <summary className="cursor-pointer text-sm text-blue">備註（{notes.length}）</summary>
@@ -548,58 +617,120 @@ function Answers({ D, R, ed, meets, ids }: { D: RcData; R: Round; ed(fn: (D: RcD
       )}
       {view === "stu" && <StuCards D={D} R={R} busy={busy} meets={meets} ro={io.ro} ed={ed} open={open} setOpen={setOpen} />}
       {view === "cal" && <CalOverview D={D} R={R} busy={busy} meets={meets} onPick={pick} />}
+      {view === "ppl" && pplOne && <PersonEntry D={D} R={R} busy={busy} people={people} ro={io.ro} ed={ed} />}
       {view === "ppl" && (
-        <>
-          <p className="ieplegend">點格子：○ 可 → ╳ 不可 → △ 不確定 → 空白。「課」＝查到有課（不排課、上課）、還沒回覆；沒有格子＝這一節不用問他（個管有課，一開始就拿掉了）</p>
-          <div className="overflow-x-auto">
-            <table className="iepans">
-              <thead>
-                <tr>
-                  <th>姓名</th>
-                  {inf.map((f) => (
-                    <th key={f.k}>
-                      {IEP.fmtDate(f.date)}
+        <label className={cx("mb-2 inline-flex min-h-10 items-center gap-2 text-sm", pplOne && "mt-3")}>
+          <input type="checkbox" className="size-4" checked={!pplOne} onChange={(e) => setPplOne(!e.target.checked)} />
+          所有人放在同一張大表（熟手用）
+        </label>
+      )}
+      {view === "ppl" && !pplOne && <PplTable D={D} R={R} busy={busy} people={people} ro={io.ro} ed={ed} />}
+    </Card>
+  );
+}
+
+/* 「依人」一次登錄一個人（2026-12 板橋：紙本時段表是一列一天、一欄一節；原本的大表 70 欄對不齊，
+   照抄容易抄到別人那一列）。先選人，畫面排法和紙本一樣；先選「要點成什麼」，再點格子。 */
+function PersonEntry({ D, R, busy, people, ro, ed }: { D: RcData; R: Round; busy: Busy; people: PersonSheet[]; ro: boolean; ed(fn: (D: RcData, R: Round) => void | false): Promise<boolean> }) {
+  const [who, setWho] = useState(() => (people.find((o) => !o.done) || people[0])?.k || "");
+  const [pen, setPen] = useState<"y" | "n" | "m" | "">("n");
+  const i = people.findIndex((o) => o.k === who);
+  const o = people[i];
+  if (!o) return <p className="text-mute">沒有要登錄的人。</p>;
+  const ks = new Set(o.keys);
+  const inf = IEP.keysOf(R).map((k) => IEP.slotInfo(D, k));
+  const dates = [...new Set(inf.map((f) => f.date))].sort();
+  const cols: SlotInfo[] = [];
+  inf.forEach((f) => void (!cols.some((c) => c.p === f.p) && cols.push(f)));
+  cols.sort((a, b) => (a.st || "").localeCompare(b.st || "") || a.p.localeCompare(b.p));
+  const next = () => {
+    const n = people.slice(i + 1).find((p) => !p.done) || people[i + 1];
+    if (n) setWho(n.k);
+  };
+  const PENS: [typeof pen, string, string][] = [
+    ["y", "○ 可以", "bg-ok-l text-ok"],
+    ["n", "╳ 不行", "bg-bad-l text-bad"],
+    ["m", "△ 不確定", "bg-warn-l text-warn"],
+    ["", "清掉", "bg-sunk text-mute"],
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex flex-wrap items-center gap-2 text-[15px]">
+        <span className="font-bold">登錄誰的紙本：</span>
+        <Select aria-label="登錄誰" value={who} onChange={(e) => setWho(e.target.value)}>
+          {people.map((p) => (
+            <option key={p.k} value={p.k}>
+              {p.name + (p.done ? "（已填）" : p.more ? "（要補填）" : "")}
+            </option>
+          ))}
+        </Select>
+        <small className="text-mute">
+          第 {i + 1} / {people.length} 位
+        </small>
+      </label>
+      <div className="flex flex-wrap items-center gap-2 text-[15px]" role="radiogroup" aria-label="點格子要點成什麼">
+        <span>① 先選要點成：</span>
+        {PENS.map(([v, t, c]) => (
+          <button key={v || "clr"} type="button" role="radio" aria-checked={pen === v} onClick={() => setPen(v)} className={cx("min-h-11 rounded-lg border-2 px-3 font-bold", c, pen === v ? "border-ink" : "border-transparent opacity-70")}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <p className="text-[15px]">② 照紙本點格子（紙本打 ╳ 的就點 ╳）。③ 其他沒寫的按下面的「其餘都可」。灰色「課」＝查到他那節有課。</p>
+      {/* iepstick：左右滑的時候日期那欄固定 */}
+      <ScrollX>
+        <table className="iepans iepstick">
+          <thead>
+            <tr>
+              <th>日期</th>
+              {cols.map((c) => (
+                <th key={c.p}>
+                  {c.custom ? "午休" : c.name}
+                  {c.time ? (
+                    <>
                       <br />
-                      {f.custom ? "午休" : f.name}
-                    </th>
-                  ))}
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {people.map((o) => {
-                  const ks = new Set(o.keys);
+                      <small className="font-normal">{c.time}</small>
+                    </>
+                  ) : null}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {dates.map((d) => (
+              <tr key={d}>
+                <th className="whitespace-nowrap">{IEP.fmtDate(d)}</th>
+                {cols.map((c) => {
+                  const k = IEP.key(d, c.p);
+                  if (!ks.has(k)) return <td key={c.p} className="text-mute">—</td>;
+                  const st = IEP.status(R, busy, o.k, k);
                   return (
-                    <tr key={o.k}>
-                      <td className="nm">
-                        {o.name}
-                        {o.done ? <small className="ml-1 text-ok">{o.done === "web" ? "線上" : "紙本"}</small> : o.more ? <small className="ml-1 text-warn">要補填新時段</small> : null}
-                      </td>
-                      {keys.map((k) => {
-                        if (!ks.has(k)) return <td key={k} />;
-                        const st = IEP.status(R, busy, o.k, k);
-                        return (
-                          <td key={k}>
-                            <button type="button" className={"c " + (st.auto ? "a" : st.v)} title={st.why || ""} disabled={io.ro} onClick={() => ed((_, r) => void IEP.cycle(r, busy, o.k, k))}>
-                              {st.auto ? "課" : SYM[st.v] || ""}
-                            </button>
-                          </td>
-                        );
-                      })}
-                      <td className="whitespace-nowrap">
-                        <Button size="sm" disabled={io.ro} title="還沒點的都當作「可以」；查到有課的當作「不行」" onClick={() => ed((_, r) => IEP.fillRest(r, o.k, "y", null, busy, "n"))}>
-                          其餘都可
-                        </Button>
-                      </td>
-                    </tr>
+                    <td key={c.p}>
+                      <button type="button" style={{ width: 48, height: 44 }} className={"c " + (st.auto ? "a" : st.v)} aria-label={IEP.fmtDate(d) + " " + (c.custom ? "午休" : c.name) + "：" + (st.auto ? "有課" : { y: "可以", n: "不行", m: "不確定" }[st.v] || "還沒填")} disabled={ro} onClick={() => ed((_, r) => void IEP.record(r, o.k, k, pen))}>
+                        {st.auto ? "課" : SYM[st.v] || ""}
+                      </button>
+                    </td>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </Card>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollX>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={ro} onClick={() => ed((_, r) => IEP.fillRest(r, o.k, "y", null, busy, "n"))}>
+          其餘都可（沒點的都當作可以，有課的當作不行）
+        </Button>
+        <Button disabled={ro} onClick={() => ed((_, r) => IEP.fillRest(r, o.k, "n", null))}>
+          其餘都不行（紙本只圈「可以」的人用這個）
+        </Button>
+        {i < people.length - 1 && (
+          <Button tone="primary" onClick={next}>
+            完成，下一位
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -619,8 +750,14 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Button
           disabled={!R.meets.length || io.ro}
-          onClick={() =>
-            ed((d, r) => {
+          onClick={() => {
+            // 還有必要出席的人沒回：rank 把「沒回」當作可以，排了可能他其實不行（2026-12 板橋）
+            const nr = prog.meets.filter((y) => !y.m.at && !y.ready);
+            if (nr.length) {
+              const ex = nr.slice(0, 3).map((y) => IEP.stuLabel(IEP.stuOf(D, y.m.s)) + "（等 " + y.wait.slice(0, 2).join("、") + (y.wait.length > 2 ? " 等 " + y.wait.length + " 人" : "") + "）");
+              if (!confirm("還有 " + nr.length + " 位學生的必要出席者還沒填：\n" + ex.join("\n") + (nr.length > 3 ? "\n…" : "") + "\n\n沒填的人系統會當作「可以」，排出來的時間他們可能其實不行。\n\n確定現在就一起排嗎？（按「取消」先不排，等他們填好再排）")) return;
+            }
+            void ed((d, r) => {
               // 已經排好的不動（可能已經印了通知）：當成固定的，只幫還沒排的找時間。要整個重排，先按「清除沒固定的」
               const r2 = JSON.parse(JSON.stringify(r)) as Round;
               r2.meets.forEach((m) => void (m.at && (m.pin = 1)));
@@ -636,8 +773,8 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
               const kept = r.meets.filter((m) => m.at).length - n;
               setUn(Object.fromEntries(res.un.map((u) => [u.id, u.why])));
               toast((n ? "幫 " + n + " 位排好時間" : "沒有新排的") + (kept ? "，已經排好的 " + kept + " 位沒有動" : "") + (res.un.length ? "，" + res.un.length + " 位排不進去" : ""));
-            })
-          }
+            });
+          }}
         >
           排出時間
         </Button>
@@ -653,27 +790,34 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
           清除沒固定的
         </Button>
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-sm text-mute">印出來比對：</span>
-        <Button size="sm" disabled={!meets.length} onClick={() => onPrint("mts")} title="一位學生一個表（列＝日期、欄＝節次）：○ 都可以；其他格列出每個人 ○ 可以、╳ 不行、？ 還沒填；★ 已排">
-          <Printer size={15} />
-          媒合表（依學生・誰不行）
-        </Button>
-        <Button size="sm" disabled={!meets.length} onClick={() => onPrint("mtt")} title="每位個管一張，一週一表：每個時段寫出大家都可以的學生，★＝已排定">
-          <Printer size={15} />
-          媒合表（依個管・課表）
-        </Button>
-        <Button size="sm" disabled={!meets.length} onClick={() => onPrint("match")} title="不用等大家填：照課表找出個管、導師都沒課的節次">
-          <Printer size={15} />
-          共同空堂表
-        </Button>
+      {/* 每個按鈕底下直接寫印出來是什麼（2026-12 板橋：原本只在滑鼠移上去的說明裡，手機看不到） */}
+      <p className="mb-1 text-sm text-mute">印出來比對（還沒收齊回覆 → 共同空堂表；收齊了 → 媒合表（依學生））：</p>
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {(
+          [
+            ["mts", "媒合表（依學生・誰不行）", "一位學生一張表：列出每個人可以、不行、還沒填。收齊了用這張（建議）。"],
+            ["mtt", "媒合表（依個管・課表）", "每位個管一張週表：每個時段寫出大家都可以的學生，★＝已排。"],
+            ["match", "共同空堂表", "照課表和已收到的回覆，找必要出席的人都可以的節次。還沒收齊也能印。"],
+          ] as const
+        ).map(([w, t, why]) => (
+          <div key={w} className="flex flex-col items-start gap-1">
+            <Button size="sm" disabled={!meets.length} onClick={() => onPrint(w)}>
+              <Printer size={15} />
+              {t}
+            </Button>
+            <small className="text-sm text-mute">{why}</small>
+          </div>
+        ))}
       </div>
       {R.meets.length > 0 && (
         <Problems list={probs} ok="每一場都排好了，沒有衝突">
           {probs.length > 0 && (
-            <Button size="sm" disabled={io.ro} onClick={() => setSug(planSuggest(D, R, busy))} title="有問題的場次（固定的也算）和還沒排的重新找時間；先看再套用">
-              建議
-            </Button>
+            <>
+              <Button size="sm" disabled={io.ro} onClick={() => setSug(planSuggest(D, R, busy))}>
+                建議
+              </Button>
+              <small className="text-sm text-mute">有問題的和還沒排的，重新找時間；先給您看，按了才會改</small>
+            </>
           )}
           {probs.length > 0 && (
             <AiExplain
@@ -716,8 +860,9 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
       {!R.meets.length ? (
         <p className="text-sm text-mute">還沒有學生</p>
       ) : (
+        // iepplan：手機上一位學生一張卡（iep.css；2026-12 板橋：六欄的表在手機上要左右滑，滑過去就不知道是哪位學生）
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="iepplan w-full text-sm">
             <thead>
               <tr className="bg-sunk text-left text-[13px] text-mute">
                 <th className="px-2 py-2 font-normal">學生</th>
@@ -730,7 +875,7 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
             </thead>
             <tbody>
               {groupByCm(D, R, meets).flatMap((g) => [
-                <tr key={"g-" + g.cmK} className="bg-sunk/60">
+                <tr key={"g-" + g.cmK} className="g bg-sunk/60">
                   <td colSpan={6} className="px-2 pt-3 pb-1 font-bold">
                     個管 {g.cm}
                     <small className="ml-2 font-normal text-mute">
@@ -755,27 +900,29 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                     });
                   return (
                     <tr key={m.id} id={"m-" + m.id} className="border-b border-line align-top">
-                      <td className="px-2 py-2 whitespace-nowrap">{IEP.stuLabel(IEP.stuOf(D, m.s))}</td>
-                      <td className="min-w-[9.5em] px-2 py-2">
+                      <td className="stu px-2 py-2 whitespace-nowrap">{IEP.stuLabel(IEP.stuOf(D, m.s))}</td>
+                      <td className="rep min-w-[9.5em] px-2 py-2">
                         {rd?.ready ? (
-                          <Badge tone="ok">齊了</Badge>
+                          <Badge tone="ok">都填好了</Badge>
                         ) : (
-                          <small className="text-mute" title={(rd?.wait || []).join("、")}>
-                            等 {(rd?.wait || []).length > 2 ? (rd?.wait || []).slice(0, 2).join("、") + " 等 " + (rd?.wait || []).length + " 人" : (rd?.wait || []).join("、")}
-                          </small>
+                          // 全部寫出來（手機看不到滑鼠移上去的說明）
+                          <small className="text-sm text-mute">還沒填：{(rd?.wait || []).join("、")}</small>
                         )}
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="tm px-2 py-2" data-l="時間">
                         <Select aria-label="時間" disabled={io.ro} value={m.at || ""} onChange={(e) => (setUn((u) => ({ ...u, [m.id]: "" })), setM((mm) => ((mm.at = e.target.value), (mm.pin = e.target.value ? 1 : 0))))}>
                           <option value="">（未排）</option>
+                          {/* 已排的時間不在候選時段裡（改了日期或節次）：照樣顯示目前排的，不要看起來像「未排」 */}
+                          {m.at && !rk.some((r) => r.k === m.at) && <option value={m.at}>{"⚠ " + IEP.slotInfo(D, m.at).label + "（已經不在這次的時段裡，請改）"}</option>}
+                          {/* 選項短一點（iPhone 的選單會切掉後面）；誰不行寫在「情形」 */}
                           {rk.map((r) => (
                             <option key={r.k} value={r.k}>
-                              {(r.ok ? "" : "✗ ") + IEP.slotInfo(D, r.k).label + "　" + (r.ok ? r.yes + "/" + r.tot + " 人可" : r.bad.join("、") + " 不行")}
+                              {(r.ok ? "" : "✗ ") + IEP.slotInfo(D, r.k).label + "（" + (r.ok ? r.yes + "/" + r.tot + " 人可以" : r.bad.length + " 人不行") + "）"}
                             </option>
                           ))}
                         </Select>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="rm px-2 py-2" data-l="地點">
                         <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => setM((mm) => void ((mm.room = e.target.value), mm.at && (mm.pin = 1)))}>
                           <option value="">（未定）</option>
                           {rooms.map((r) => (
@@ -783,14 +930,17 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                           ))}
                         </Select>
                       </td>
-                      <td className="px-2 py-2">
-                        <input type="checkbox" className="size-5" aria-label="固定" disabled={io.ro} checked={!!m.pin} onChange={(e) => setM((mm) => void (mm.pin = e.target.checked ? 1 : 0))} />
+                      <td className="pin px-2 py-2">
+                        <label className="cursor-pointer">
+                          <input type="checkbox" className="size-5" disabled={io.ro} checked={!!m.pin} onChange={(e) => setM((mm) => void (mm.pin = e.target.checked ? 1 : 0))} />
+                          <span className="sm:sr-only">固定這個時間</span>
+                        </label>
                       </td>
-                      <td className="px-2 py-2 text-mute">
+                      <td className="why px-2 py-2 text-mute">
                         {un[m.id] ? (
                           <span className="text-bad">{un[m.id]}</span>
                         ) : cur ? (
-                          [cur.miss.length ? "不能來：" + cur.miss.join("、") : "", cur.unk.length ? "沒回：" + cur.unk.join("、") : ""].filter(Boolean).join("；") || "都可以"
+                          [cur.miss.length ? "不能來：" + cur.miss.join("、") : "", cur.unk.length ? "還沒填：" + cur.unk.join("、") : ""].filter(Boolean).join("；") || "都可以"
                         ) : (
                           ""
                         )}
@@ -836,7 +986,7 @@ export function NoticeOpts({ R, o, setO, per, setPer, cm, children }: { R: Round
           </Select>
           <label className="inline-flex min-h-10 items-center gap-1.5 text-sm">
             <input type="checkbox" className="size-4" checked={o.all} onChange={(e) => setO({ ...o, all: e.target.checked })} />
-            家長、專業人員也印
+            也印給家長、專業人員
           </label>
         </>
       )}
@@ -847,8 +997,8 @@ export function NoticeOpts({ R, o, setO, per, setPer, cm, children }: { R: Round
         </label>
       )}
       <label className="inline-flex items-center gap-1.5 text-sm text-mute">
-        回條交回
-        <DateField label="回條交回" disabled={io.ro} empty value={String(R.cdue || "")} onSave={(v) => io.edit(R.id, (_, r) => void (r.cdue = v))} />
+        不能來請於此日前告知（印在通知單上）
+        <DateField label="不能來請於此日前告知" disabled={io.ro} empty value={String(R.cdue || "")} onSave={(v) => io.edit(R.id, (_, r) => void (r.cdue = v))} />
       </label>
       {children}
     </div>
@@ -873,7 +1023,9 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     return (R.pub || []).length ? "ans" : "pub";
   });
   const setTab = (t: Tab) => {
+    if (t !== tab) setRemind(false);
     setTabS(t);
+    setPr("");
     try {
       localStorage.setItem(TABKEY + R.id, t);
     } catch {
@@ -881,12 +1033,16 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     }
   };
   const [pr, setPr] = useState<Pr>("");
+  // 按了下一步的「提醒還沒填的人」：發布頁上面直接打開一人一則的提醒
+  const [remind, setRemind] = useState(false);
   const [per, setPer] = usePer();
-  const [priv, setPriv] = useState<Priv>("full");
+  const [priv, setPriv] = useState<Priv>(() => (R.priv === "mask" ? "mask" : "cls"));
   const [only, setOnly] = useState(false);
   const [cmF, setCmF] = useState("");
-  const [no, setNo] = useState<Omit<PrintOpt, "host" | "per">>({ nm: "cut", priv: "full", all: false });
+  const [no, setNo] = useState<Omit<PrintOpt, "host" | "per">>(() => ({ nm: "cut", priv: R.priv === "mask" ? "mask" : "cls", all: hasParents(R) }));
   const printNow = useRef(false);
+  const [qrBad, setQrBad] = useState(false);
+  const [prN, setPrN] = useState(0);
   const outRef = useRef<HTMLDivElement>(null);
   const ed = (fn: (D: RcData, R: Round) => void | false | Promise<void | false>) => io.edit(R.id, fn);
   const list = IEP.webPeople(D, R);
@@ -895,6 +1051,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
   const ids = useMemo(() => cmMeetIds(D, R, cmF), [D, R, cmF]);
   const meets = ids ? R.meets.filter((m) => ids.has(m.id)) : R.meets;
   const fixed = meets.filter((m) => m.at);
+  const gaps = printGaps(D, R, ids);
   const pg = IEP.progress(D, R);
   const people = pg.people.filter((o) => inMeets(o, ids));
   const ready = pg.meets.filter((y) => (!ids || ids.has(y.m.id)) && y.ready).length;
@@ -932,7 +1089,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     if (pr === "mts") return matchStuHtml(D, R, io.busyOf(D, R), { host, cmK: cmF });
     if (pr === "match") return matchHtml(D, R, matchRows(D, R, io.busyOf(D, R)).filter((r) => !ids || ids.has(r.id)), { host });
     if (pr === "qr") return qrSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { per, priv, host });
-    if (pr === "parent") return parentSlipsHtml(D, R, ppl.filter((o) => !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
+    if (pr === "parent") return parentSlipsHtml(D, R, list.filter((o) => !st.get(o.k) && inMeets(o, ids) && !paper.has(o.k)), (pk) => urlOf(R, pk), { priv, host });
     if (pr === "paper") {
       // 有人選了紙本：只印那些人（家長沒發連結的也算）；沒人選：照舊每個人都印
       const all = IEP.consolidate(D, R, { all: true }).filter((o) => (!only || !st.get(o.k)) && inMeets(o, ids));
@@ -945,33 +1102,31 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
   useEffect(() => {
     const el = outRef.current;
     if (!pr || !el) return;
-    void drawQr(el).then(() => {
-      if (!printNow.current) return;
-      printNow.current = false;
+    const want = printNow.current;
+    printNow.current = false; // 只印這一次，之後改選項不會突然跳出列印
+    void drawQr(el).then((ok) => {
+      setQrBad(!ok);
+      if (!want || !ok) return;
       el.scrollIntoView?.({ block: "start" });
       if (el.querySelector(".pg")) setTimeout(() => window.print(), 50);
     });
-  }, [pr, html]);
+  }, [pr, html, prN]);
   const openPr = (w: Pr) => {
     printNow.current = !!w;
     setPr(w);
+    if (w) setPrN((n) => n + 1); // 同一個「印」再按一次也要叫出列印
   };
 
   const done = people.filter((o) => o.done).length;
-  const nx = nextStep(D, R, { online: x.online && !io.ro, ids });
+  const nbusy = useMemo(() => io.busyOf(D, R), [io, D, R]);
+  const nx = nextStep(D, R, { online: x.online && !io.ro, ids, busy: nbusy, tid: io.tid || undefined });
   const TABS: [Tab, string, string][] = [
     ["list", "名單與時段", meets.length + " 位"],
     ["pub", "發布", pub ? "已發布" : "還沒發布"],
     ["ans", "回覆與媒合", done + "/" + people.length],
     ["plan", "排定", fixed.length + "/" + meets.length],
-    ["note", "通知", fixed.length ? "可以印" : ""],
+    ["note", "通知", fixed.length ? "可以印" + (fixed.length < meets.length ? " " + fixed.length + "/" + meets.length : "") : ""],
   ];
-  const bar = (n: number, d: number, cls: string) => (
-    <span className="relative inline-block h-1.5 w-24 overflow-hidden rounded-full bg-sunk align-middle">
-      <span className={cx("absolute inset-y-0 left-0 rounded-full", cls)} style={{ width: (d ? Math.round((100 * n) / d) : 0) + "%" }} />
-    </span>
-  );
-
   return (
     <div className="flex flex-col gap-4">
       <Card className="no-print">
@@ -979,98 +1134,119 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
           {R.name || "調查"}
           <small className="text-sm font-normal text-mute">{[R.kind, R.d1 ? md(R.d1) + "～" + md(R.d2 || "") : "", R.due ? md(R.due) + " 前回覆" : ""].filter(Boolean).join("・")}</small>
         </h3>
-        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <span title="老師、家長填好的人數（線上填的、紙本登錄好的都算）">
-            已填 <b>{done}</b>/{people.length} 人 {bar(done, people.length, "bg-ok")}
-          </span>
-          <span title="這位學生的必要出席者都填好了，可以排時間">
-            填齊的學生 <b>{ready}</b>/{meets.length} 位 {bar(ready, meets.length, "bg-warn")}
-          </span>
-          <span>
-            排好時間 <b>{fixed.length}</b>/{meets.length} 位 {bar(fixed.length, meets.length, "bg-ink")}
-          </span>
-          {cms.length > 1 && (
-            <label className="ml-auto inline-flex items-center gap-2">
-              <span className="text-mute">看</span>
-              <Select aria-label="看哪位個管的學生" value={cmF} onChange={(e) => setCmF(e.target.value)}>
-                <option value="">全部個管（{R.meets.length} 位學生）</option>
-                {cms.map((c) => (
-                  <option key={c.k} value={c.k}>
-                    {c.name} 個管的（{c.n} 位）
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-        </div>
-        <div className={cx("iepnext", nx.tone)}>
-          {nx.tone === "done" ? <CircleCheck size={20} aria-hidden /> : nx.tone === "wait" ? <Hourglass size={20} aria-hidden /> : <ArrowRight size={20} aria-hidden />}
-          <p>{nx.text}</p>
-          {(tab !== nx.tab || (nx.alt && tab !== nx.alt.tab)) && (
-            <span className="flex flex-wrap gap-2">
-              {tab !== nx.tab && (
-                <Button size="sm" tone="primary" onClick={() => setTab(nx.tab)}>
-                  {nx.btn}
-                </Button>
+        {/* 進度、下一步、①～⑤（StepNav.tsx；2026-12 板橋：手機上看不到④⑤、按了「去排時間」畫面像沒變） */}
+        <StepNav
+          steps={TABS}
+          tab={tab}
+          nx={nx}
+          stat={{ done, people: people.length, ready, meets: meets.length, fixed: fixed.length }}
+          onTab={(t, o) => {
+            setTab(t);
+            if (o?.remind) setRemind(true);
+          }}
+          extra={
+            <>
+              <SaveLine />
+              {cms.length > 1 && (
+                <label className="ml-auto inline-flex items-center gap-2">
+                  <span className="text-mute">看</span>
+                  <Select aria-label="看哪位個管的學生" value={cmF} onChange={(e) => setCmF(e.target.value)}>
+                    <option value="">全部個管（{R.meets.length} 位學生）</option>
+                    {cms.map((c) => (
+                      <option key={c.k} value={c.k}>
+                        {c.name} 個管的（{c.n} 位）
+                      </option>
+                    ))}
+                  </Select>
+                </label>
               )}
-              {nx.alt && tab !== nx.alt.tab && (
-                <Button size="sm" onClick={() => setTab(nx.alt!.tab)}>
-                  {nx.alt.btn}
-                </Button>
-              )}
-            </span>
-          )}
-        </div>
-        <div role="tablist" aria-label="步驟" className="ieptabs">
-          {TABS.map(([k, n, sub], i) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-              <span>{"①②③④⑤"[i]}</span>
-              {n}
-              {sub && <small>{sub}</small>}
-              {nx.tab === k && tab !== k && <i className="nextdot" title="下一步在這裡" />}
-            </button>
-          ))}
-        </div>
+            </>
+          }
+        />
         {cmF && <p className="mt-2 text-sm text-mute">下面的名單、回覆、排定和印出來的東西都只有這位個管的學生。</p>}
       </Card>
-      {tab === "list" && <Adjust D={D} R={R} ed={(fn) => void ed(fn)} meets={meets} />}
-      {tab === "pub" && <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} ids={ids} onPrint={(w) => openPr(w)} />}
-      {tab === "ans" && <Answers D={D} R={R} ed={ed} meets={meets} ids={ids} />}
-      {tab === "plan" && <Plan D={D} R={R} ed={ed} meets={meets} onPrint={(w) => openPr(w)} />}
-      {tab === "note" && (
-        <Card className="no-print" title={<H>通知</H>}>
-          <Lead>印開會通知單給每位出席的人（老師、家長）。</Lead>
-          {!fixed.length ? (
-            <p className="text-sm text-mute">排好時間才能印通知</p>
-          ) : (
-            <NoticeOpts R={R} o={no} setO={setNo} per={per} setPer={setPer}>
-              <Button onClick={() => openPr("notice")}>
-                <Printer size={16} />
-                預覽並印出
+      {/* 步驟內容（STEP_BODY）：點分頁、下一步的按鈕後捲到這裡 */}
+      <div id={STEP_BODY} className="flex scroll-mt-4 flex-col gap-4">
+        {tab === "list" && <Adjust D={D} R={R} ed={(fn) => void ed(fn)} meets={meets} />}
+        {tab === "pub" && remind && pub > 0 && (
+          <Card className="no-print" title={<H extra="一人一則，用 LINE 傳給他本人">提醒還沒填的人</H>}>
+            <RemindPanel D={D} R={R} ids={ids} />
+            <div className="mt-3">
+              <Button size="sm" onClick={() => setRemind(false)}>
+                收起來
               </Button>
-            </NoticeOpts>
-          )}
-          <div className="mt-3">
-            <Button size="sm" onClick={() => openPr("blank")} title="姓名、學生、日期、地點留空，手寫用">
-              <Printer size={15} />
-              印空白通知單
-            </Button>
-          </div>
-        </Card>
-      )}
+            </div>
+          </Card>
+        )}
+        {tab === "pub" && <Publish D={D} R={R} ro={io.ro} onEdit={ed} per={per} setPer={setPer} priv={priv} setPriv={setPriv} only={only} setOnly={setOnly} ids={ids} onPrint={(w) => openPr(w)} />}
+        {tab === "ans" && <Answers D={D} R={R} ed={ed} meets={meets} ids={ids} />}
+        {tab === "plan" && <Plan D={D} R={R} ed={ed} meets={meets} onPrint={(w) => openPr(w)} />}
+        {tab === "note" && (
+          <Card className="no-print" title={<H>通知</H>}>
+            <Lead>印開會通知單給每位出席的人（老師、家長）。</Lead>
+            {!fixed.length ? (
+              <p className="text-sm text-mute">排好時間才能印通知</p>
+            ) : (
+              <NoticeOpts R={R} o={no} setO={setNo} per={per} setPer={setPer}>
+                <Button onClick={() => openPr("notice")}>
+                  <Printer size={16} />
+                  預覽並印出
+                </Button>
+              </NoticeOpts>
+            )}
+            {fixed.length > 0 && gaps.noTime.length > 0 && (
+              <Note tone="warn">
+                還沒排時間（不會印）：{gaps.noTime.map((g) => g.stu).join("、")}{" "}
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setTab("plan");
+                    setTimeout(() => toBody(true), 50);
+                  }}
+                >
+                  去排定
+                </Button>
+              </Note>
+            )}
+            {gaps.noRoom.length > 0 && <Note tone="warn">{gaps.noRoom.length} 場還沒選地點，通知單上的地點會空白：{gaps.noRoom.map((g) => g.stu).join("、")}</Note>}
+            {fixed.length > 0 && (
+              <div className="mt-3">
+                <NoticeLinePanel D={D} R={R} ids={ids} />
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Button size="sm" onClick={() => openPr("blank")}>
+                <Printer size={15} />
+                印空白通知單
+              </Button>
+              <small className="text-sm text-mute">姓名、學生、日期、地點留空，手寫用</small>
+            </div>
+          </Card>
+        )}
+      </div>
       {pr && (
         <>
           <div className="ieppv no-print flex flex-wrap items-center gap-2">
             <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表", blank: "空白通知單", mtt: "媒合表（依個管・課表）", mts: "媒合表（依學生・誰不行）" }[pr]}</b>
             <span className="grow" />
-            <Button tone="primary" onClick={() => drawQr(outRef.current).then(() => window.print())}>
+            {qrBad && <span className="text-sm font-bold text-bad">{QR_FAIL}</span>}
+            <Button
+              tone="primary"
+              onClick={() =>
+                drawQr(outRef.current).then((ok) => {
+                  setQrBad(!ok);
+                  if (ok) window.print();
+                })
+              }
+            >
               <Printer size={16} />
-              印出
+              {qrBad ? "再試一次" : "列印／存成 PDF"}
             </Button>
             <Button onClick={() => openPr("")}>
               <X size={16} />
               關閉預覽
             </Button>
+            <small className="basis-full text-sm text-mute sm:hidden">用電腦印比較方便；手機可以在列印畫面選「存成 PDF」再傳到電腦。</small>
           </div>
           <div id="outArea" ref={outRef} className={cx(!html && "no-print")} dangerouslySetInnerHTML={{ __html: html || '<p class="note">沒有要印的</p>' }} />
         </>

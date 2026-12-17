@@ -11,6 +11,8 @@
    nxIepMirror   iepResp/{round}/r/{h} 有新的回覆（iepSubmit 寫的）→ 看 iepTok/{h} 的 sid、termId，
                  抄一份到 schools/{sid}/terms/{tid}/iep/{round}/responses/{h}（規則已備好：readers 讀、只有 Function 寫）。
                  沒有 sid 的（舊版發布的）不動，舊版照舊從 iepResp 抓。
+                 老師（pk＝t:…）的回覆也抄到他的填空堂邀請 iepInvite/{round}_{老師}（有這份邀請、而且連結的回覆比較新才抄），
+                 他登入系統就看得到「已經填好了」，不會再被要求填一次（2026-12 板橋）。
 
    純邏輯在 nx-iep-core.js（有單元測試）。
    functions/index.js 加一行：Object.assign(exports, require('./nx-iep'));（nx-index.js 已經一起匯出） */
@@ -23,7 +25,9 @@ if (!admin.apps.length) admin.initializeApp();
 const db = () => admin.firestore();
 const OPTS = { region: 'asia-east1', enforceAppCheck: false /* 上線前改 true */, maxInstances: 5 };
 
-const { ID_RE, TERM_RE, ROUND_RE, HASH_RE, LIM, PUBLIC, mayTouch, cleanDoc: cleanCore, mirrorPath } = require('./nx-iep-core');
+const { ID_RE, TERM_RE, ROUND_RE, HASH_RE, LIM, PUBLIC, mayTouch, cleanDoc: cleanCore, mirrorPath, invitePath, invitePatch } = require('./nx-iep-core');
+/** 這裡寫的文件的 updatedBy（用戶端的 rev 規則：每次 +1） */
+const BY_MIRROR = 'fn:iepMirror';
 const bad = (msg) => new HttpsError('invalid-argument', msg);
 /** 檢查失敗時換成 HttpsError，訊息原樣給用戶端 */
 function cleanDoc(d, now) {
@@ -92,7 +96,9 @@ const nxIepClose = onCall(OPTS, async (req) => {
   const resp = await db().collection(`iepResp/${roundId}/r`).get();
   const mine = new Set(toks.docs.map((d) => d.id));
   const mirrored = await db().collection(`schools/${sid}/terms/${termId}/iep/${roundId}/responses`).get();
-  const refs = [...toks.docs.map((d) => d.ref), ...resp.docs.filter((d) => mine.has(d.id)).map((d) => d.ref), ...mirrored.docs.map((d) => d.ref)];
+  // 連結的鑰匙備份（iep/{round}/keys/main）也刪：連結都失效了
+  const keyDoc = db().doc(`schools/${sid}/terms/${termId}/iep/${roundId}/keys/main`);
+  const refs = [...toks.docs.map((d) => d.ref), ...resp.docs.filter((d) => mine.has(d.id)).map((d) => d.ref), ...mirrored.docs.map((d) => d.ref), keyDoc];
   for (let i = 0; i < refs.length; i += 400) {
     const b = db().batch();
     refs.slice(i, i + 400).forEach((r) => b.delete(r));
@@ -109,6 +115,19 @@ const nxIepMirror = onDocumentWritten({ document: 'iepResp/{round}/r/{h}', regio
   const after = ev.data && ev.data.after && ev.data.after.exists ? ev.data.after.data() : null;
   if (after) await db().doc(path).set(after);
   else await db().doc(path).delete();
+  // 老師的回覆抄到填空堂邀請（刪掉的回覆不動邀請）
+  const ip = after ? invitePath(tok.data(), round, after.pk) : '';
+  if (!ip) return;
+  const ref = db().doc(ip);
+  await db().runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return;
+    const cur = s.data();
+    const patch = invitePatch(cur, after);
+    if (!patch) return;
+    // 和用戶端一樣 rev +1、記誰改的（開著的畫面才會用新的 rev 再寫）
+    tx.update(ref, { ...patch, rev: (+cur.rev || 0) + 1, updatedBy: BY_MIRROR, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+  });
 });
 
-module.exports = { nxIepPublish, nxIepClose, nxIepMirror, _internal: { mayTouch, cleanDoc, mirrorPath, PUBLIC, LIM } };
+module.exports = { nxIepPublish, nxIepClose, nxIepMirror, _internal: { mayTouch, cleanDoc, mirrorPath, invitePath, invitePatch, PUBLIC, LIM } };

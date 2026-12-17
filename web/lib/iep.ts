@@ -241,6 +241,10 @@ export interface IepApi {
   conflicts(D: RcData, R: Round): { m: string }[];
   crossConflicts(D: RcData, R: Round): { m: string }[];
   notices(D: RcData, R: Round, opt?: { all?: boolean }): PersonSheet[];
+  /** 印出來的時段順序：先比日期、再比開始時間（2026-12 板橋） */
+  cmpKey(D: RcData, a: string | undefined, b: string | undefined): number;
+  /** 內建國定假日排到哪一天為止（YYYY-MM-DD） */
+  HOL_END: string;
   stuShow(s: Student | null, mode?: string): string;
   salute(name: string, role: string, teacher: boolean): string;
   slipItems(D: RcData, R: Round, opt?: { all?: boolean; privacy?: string; only?: string[]; noCm?: boolean }): SlipItem[];

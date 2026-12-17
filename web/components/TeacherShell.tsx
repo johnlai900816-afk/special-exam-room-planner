@@ -24,7 +24,7 @@ function DemoPicker() {
   if (!x.demo || !x.D) return null;
   const list = [...x.D.teachers].sort((a, b) => (a.role === "資源班" ? 0 : 1) - (b.role === "資源班" ? 0 : 1));
   return (
-    <Select aria-label="看哪一位老師" className="min-h-9 py-0 text-sm" value={x.tid} onChange={(e) => x.setDemoTid(e.target.value)}>
+    <Select aria-label="看哪一位老師" className="min-h-10 py-0 text-base" value={x.tid} onChange={(e) => x.setDemoTid(e.target.value)}>
       {list.map((t) => (
         <option key={t.id} value={t.id}>
           {t.name}
@@ -84,8 +84,9 @@ export function TeacherShell({ title, children }: { title: string; children: Rea
   const here = (h: string) => (h === "/me/" ? path === "/me" || path === "/me/" : path.startsWith(h.replace(/\/$/, "")));
   const sub = x.demo ? "範例國中" : x.schoolName;
 
+  // nx-shell：iep.css 用來避開手機的頂端列、底部分頁列（2026-12 板橋）
   return (
-    <div className="flex min-h-dvh">
+    <div className="nx-shell flex min-h-dvh">
       <aside className="no-print sticky top-0 hidden h-dvh w-[236px] shrink-0 flex-col border-r border-line bg-bg px-4 pt-[22px] pb-[18px] md:flex">
         <Link href="/me/" className="px-2 pb-[26px]">
           <Brand sub={sub} />

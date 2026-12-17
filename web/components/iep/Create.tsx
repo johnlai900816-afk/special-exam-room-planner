@@ -6,7 +6,8 @@
    SlotGrid、StuPicker 也給「調整名單／時段」用。 */
 import { useMemo, useState } from "react";
 import { toast } from "@/components/Toast";
-import { Button, Card, Input, Select, cx } from "@/components/ui";
+import { Button, Card, Input, Note, Select, cx } from "@/components/ui";
+import { CORE } from "@/lib/core";
 import { IEP, type PickGrid, type Round } from "@/lib/iep";
 import type { RcData, Student } from "@/lib/types";
 import { useIep } from "./useIep";
@@ -29,7 +30,13 @@ export interface Draft {
 export const LUNCH = "12:30-13:00";
 /** 勾選的節次照作息排好，自訂時段（中午）放後面（iep.js 會照時間排） */
 export const orderPs = (D: RcData, ps: string[]) => D.periods.map((x) => x.id).filter((x) => ps.includes(x)).concat(ps.filter((x) => !D.periods.some((p) => p.id === x)));
-/** 回覆期限預設 5 天後；調查的日期從期限之後的第一個上課日開始，共兩週 */
+/** 學期起訖（排課「輸出」的實施日期 D.settings.dates，例 115.09.02-116.01.20）→ { from, to }（YYYY-MM-DD）；讀不出來 null */
+export function termOf(D: RcData): { from: string; to: string } | null {
+  const r = (CORE as unknown as { termRange(s: unknown): { from: string; to: string } | null }).termRange((D.settings as { dates?: string } | undefined)?.dates);
+  return r && r.from && r.to ? r : null;
+}
+/** 回覆期限預設 5 天後；調查的日期從期限之後的第一個上課日開始，共兩週。
+    2026-12 板橋：今天在學期內時，結束日不超過學期最後一天（期末 IEP 不要問到寒暑假） */
 export function newDraft(D: RcData, now = new Date()): Draft {
   const due = new Date(now);
   due.setDate(due.getDate() + 5);
@@ -38,7 +45,37 @@ export function newDraft(D: RcData, now = new Date()): Draft {
   while (a.getDay() === 0 || a.getDay() === 6) a.setDate(a.getDate() + 1);
   const b = new Date(a);
   b.setDate(b.getDate() + 13);
-  return { sids: [], d1: ymdOf(a), d2: ymdOf(b), ps: D.periods.filter((p) => !p.extra).map((p) => p.id), due: ymdOf(due), kind: IEP.KINDS[0], pick: [], force: [] };
+  let d2 = ymdOf(b);
+  const T = termOf(D),
+    today = ymdOf(now);
+  if (T && today >= T.from && today <= T.to && d2 > T.to && T.to >= ymdOf(a)) d2 = T.to;
+  return { sids: [], d1: ymdOf(a), d2, ps: D.periods.filter((p) => !p.extra).map((p) => p.id), due: ymdOf(due), kind: IEP.KINDS[0], pick: [], force: [] };
+}
+
+/** 日期與回覆期限的提醒（2026-12 板橋）：bad＝不能建立；warn＝黃字提醒；cut＝有值時第一則提醒附「只問到 cut」的按鈕 */
+export function dateChecks(D: RcData, N: Pick<Draft, "d1" | "d2" | "due" | "pick">, now = new Date()): { bad: string; warn: string[]; cut: string } {
+  const today = ymdOf(now);
+  const warn: string[] = [];
+  let cut = "";
+  const T = termOf(D);
+  if (T && N.d1 && N.d2 && today <= T.to) {
+    const m = +T.to.slice(5, 7);
+    const brk = m <= 3 ? "寒假" : m >= 6 && m <= 8 ? "暑假" : "學期結束以後";
+    const next = new Date(+T.to.slice(0, 4), m - 1, +T.to.slice(8, 10) + 1);
+    if (N.d1 <= T.to && N.d2 > T.to) {
+      warn.push(md(ymdOf(next)) + " 起是" + brk + "（學期到 " + md(T.to) + "），這些日子也要問嗎？系統會把它們當成上課日，照課表算有沒有課。");
+      cut = T.to;
+    } else if (N.d1 > T.to) warn.push("這些日子都在這學期結束（" + md(T.to) + "）以後：系統還是照這學期的課表算有沒有課，下學期課表不一樣時，結果可能不準。");
+  }
+  // 內建的國定假日只到 IEP.HOL_END：之後的放假日沒有，會被當成上課日
+  if (N.d2 && N.d2 > IEP.HOL_END) warn.push("系統內建的國定假日只到 " + md(IEP.HOL_END) + "，之後的放假日請到「放假日」自己登錄，不然會被當成上課日。");
+  let bad = "";
+  if (N.due && N.due < today) bad = "回覆期限已經過了，請改成今天或以後的日期";
+  else if (N.due && N.d1) {
+    const first = [...N.pick].map((k) => k.slice(0, 10)).sort()[0] || N.d1;
+    if (N.due >= first) warn.push("回覆期限（" + md(N.due) + "）不比第一個開會的日子（" + md(first) + "）早：大家還沒填完，會議可能就要開了。建議把期限提早，或把日期往後。");
+  }
+  return { bad, warn, cut };
 }
 
 /** 承辦有課的節次拿掉幾節的說明 */
@@ -176,7 +213,7 @@ export function StuPicker({ D, tid, sel, ro, onToggle, onAll }: { D: RcData; tid
   );
 }
 
-const F = "text-[13px] text-mute";
+const F = "text-sm text-mute";
 
 /** 建立調查的畫面。onCreated(R)：存好之後（要不要接著發布由頁面決定） */
 export function Create({ online, canCancel, onCancel, onCreated }: { online: boolean; canCancel: boolean; onCancel(): void; onCreated(R: Round, cut: number): void }) {
@@ -198,12 +235,14 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
   const kept = keys.length - cut;
   const np = N.pick.filter((k) => !busy[k]).length;
   const set = (o: Partial<Draft>) => setN({ ...N, ...o });
+  const chk = dateChecks(D, N);
 
   const create = async () => {
     if (!N.sids.length) return toast("先選學生");
     if (!N.d1 || !N.d2 || N.d2 < N.d1) return toast("日期不對");
     if (!N.ps.length) return toast("先選節次");
     if (!N.due) return toast("先填回覆期限");
+    if (chk.bad) return toast(chk.bad);
     setBusyBtn(true);
     let r: ReturnType<typeof io.rebuild> = null;
     try {
@@ -231,7 +270,7 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
   return (
     <div className="flex flex-col gap-4">
       <Card title="建立調查">
-        <p className="mb-3 text-[15px] leading-relaxed text-ink2">照順序填：① 會議種類和日期 ② 要問哪幾節 ③ 選學生，最後按右下角「{online ? "建立並產生 QR" : "建立"}」。出席的老師會自動帶入；要邀請家長，建立後在「① 名單與時段」按「每位學生加家長」。</p>
+        <p className="mb-3 text-[15px] leading-relaxed text-ink2">照順序填：① 會議種類和日期 ② 要問哪幾節 ③ 選學生，最後按右下角「{online ? "建立並發布" : "建立"}」。出席的老師會自動帶入；要邀請家長，建立後在「① 名單與時段」按「每位學生加家長」。</p>
         <div className="grid max-w-[720px] grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_1fr]">
           <span className={F}>會議</span>
           <Select aria-label="會議" value={N.kind} onChange={(e) => set({ kind: e.target.value })}>
@@ -269,6 +308,21 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
           <span className={F}>回覆期限</span>
           <Input type="date" aria-label="回覆期限" value={N.due} onChange={(e) => set({ due: e.target.value })} />
         </div>
+        {(chk.bad || chk.warn.length > 0) && (
+          <div className="mt-3 flex max-w-[720px] flex-col gap-2">
+            {chk.bad && <Note tone="bad">{chk.bad}</Note>}
+            {chk.warn.map((w, i) => (
+              <Note key={w} tone="warn">
+                {w}
+                {chk.cut && i === 0 && (
+                  <Button size="sm" className="ml-2" onClick={() => set({ d2: chk.cut, pick: N.pick.filter((k) => k.slice(0, 10) <= chk.cut), force: N.force.filter((k) => k.slice(0, 10) <= chk.cut) })}>
+                    只問到 {md(chk.cut)}
+                  </Button>
+                )}
+              </Note>
+            ))}
+          </div>
+        )}
         <h4 className="mt-5 mb-2 flex flex-wrap items-baseline gap-2 font-bold">
           學生<small className="text-sm font-normal text-mute">已選 {N.sids.length} 位，出席名單自動帶入</small>
         </h4>
@@ -310,7 +364,7 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
         </span>
         {canCancel && <Button onClick={onCancel}>取消</Button>}
         <Button tone="primary" disabled={busyBtn || io.ro} onClick={create}>
-          {online ? "建立並產生 QR" : "建立"}
+          {online ? "建立並發布" : "建立"}
         </Button>
       </div>
     </div>

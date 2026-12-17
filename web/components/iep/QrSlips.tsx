@@ -33,22 +33,30 @@ function loadQr(): Promise<void> {
   return loading;
 }
 
-/** 把容器裡所有 .iepqr[data-t] 畫成 QR（畫完才 resolve，列印前要等）。學生卡用 {sel:'.qr[data-t]', size:96}（和舊版一樣） */
-export function drawQr(root: HTMLElement | null, opt: { sel?: string; size?: number } = {}): Promise<void> {
+/** QR 畫不出來時，預覽區上面要顯示的話（2026-12 板橋：以前照樣叫出列印，印了一疊沒有 QR 的單子） */
+export const QR_FAIL = "QR Code 沒有畫出來，先不要印：請重新整理或換個網路再試";
+
+/** 把容器裡所有 .iepqr[data-t] 畫成 QR（畫完才 resolve，列印前要等）。學生卡用 {sel:'.qr[data-t]', size:96}（和舊版一樣）。
+   回傳 true＝都畫好了（或沒有要畫的）；false＝畫不出來（網路、cdnjs 載入失敗），不要叫出列印 */
+export function drawQr(root: HTMLElement | null, opt: { sel?: string; size?: number } = {}): Promise<boolean> {
   const size = opt.size || 256;
   const els = [...(root?.querySelectorAll<HTMLElement>(opt.sel || ".iepqr[data-t]") || [])];
-  if (!els.length) return Promise.resolve();
+  if (!els.length) return Promise.resolve(true);
   return loadQr()
     .then(() => {
       els.forEach((el) => {
         el.innerHTML = "";
         new window.QRCode!(el, { text: el.dataset.t || "", width: size, height: size, correctLevel: window.QRCode!.CorrectLevel.M });
       });
+      return true;
     })
-    .catch(() => els.forEach((el) => (el.textContent = "QR Code 載入失敗，請檢查網路")));
+    .catch(() => {
+      els.forEach((el) => (el.textContent = "QR Code 載入失敗，請檢查網路"));
+      return false;
+    });
 }
 
-/** dep 變了就重畫容器裡的 QR */
+/** dep 變了就重畫容器裡的 QR（畫不出來時格子裡會寫「QR Code 載入失敗」） */
 export function useDrawQr(dep: unknown) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

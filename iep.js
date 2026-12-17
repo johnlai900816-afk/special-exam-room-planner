@@ -47,7 +47,8 @@ function round(D,id){const I=ensure(D);return I.rounds.find(r=>r.id===id)||null;
 
 /* ───── 人 ─────
    人的代號（pk）：t:老師id（名冊裡的老師）、n:姓名（課表裡有、名冊沒有的老師）、x:id（家長、專業人員等，存在 R.ppl） */
-const normName=s=>String(s||'').replace(/s+/g,'').replace(/[（(][^）)]*[）)]$/,'').replace(/(老師|教師|主任|組長|導師|校長)$/,'');
+// 2026-12 板橋：原本 /s+/ 少了反斜線（拿掉的是字母 s）；空白、全形空白都拿掉，「王　明」「王 明」才對得到「王明」
+const normName=s=>String(s||'').replace(/[\s\u3000]+/g,'').replace(/[（(][^）)]*[）)]$/,'').replace(/(老師|教師|主任|組長|導師|校長)$/,'');
 // 找名冊裡的老師：先比 id、再比姓名；匯入的導師常少了「老師」或多了科目括號，去掉稱謂再比一次（只有一位對得上才算）
 function teacherOf(D,v){if(!v)return null;const a=D.teachers.find(t=>t.id===v)||D.teachers.find(t=>t.name===v);if(a)return a;
   const n=normName(v);if(!n)return null;const c=D.teachers.filter(t=>normName(t.name)===n);return c.length===1?c[0]:null;}
@@ -122,6 +123,8 @@ let TWH=null;const twHol=()=>TWH||(TWH=core().noClassSet?core().noClassSet(TW_HO
 function keysOf(R){const h=twHol();return R.slots.filter(x=>!h.has(String(x[0]))).map(x=>key(x[0],x[1]));}
 function parseDate(s){const m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;}
 function fmtDate(s){const d=parseDate(s);return d?(d.getMonth()+1)+'/'+d.getDate()+'（'+DAYW[d.getDay()]+'）':String(s||'');}
+// 印出來的時段順序（2026-12 板橋）：先比日期、再比開始時間；直接比代號字串，午休 12:30 會排到第 1、2 節中間、早自習排到第 7 節後面
+function cmpKey(D,a,b){const x=slotInfo(D,String(a||'')),y=slotInfo(D,String(b||''));return x.date.localeCompare(y.date)||x.st.localeCompare(y.st)||String(a).localeCompare(String(b));}
 function slotInfo(D,k){const [date,p]=splitKey(k),d=parseDate(date),wd=d?d.getDay():-1,w=wd>=1&&wd<=5?wd-1:-1;
   let st='',en='',name='',pis=[];const tm=String(p).match(/^(\d{1,2}:\d{2})\s*[-~～－]\s*(\d{1,2}:\d{2})$/);
   if(tm){st=pad(tm[1]);en=pad(tm[2]);name=st+'–'+en;}
@@ -197,7 +200,10 @@ function subjHint(sj,lists){const s=subjNorm(sj);if(!s)return '';lists=lists||hi
 function ttCell(D,cls,w,pid){const C=core();if(typeof C.ttCellAt!=='function'||!(w>=0&&w<=4))return null;try{const x=C.ttCellAt(D,String(cls),w+'-'+pid);return x&&x.s?x:null;}catch(e){return null;}}
 // 候選時段的底：日期區間的星期一到五，扣掉放假日（D.settings.noClass）× 勾的節次（照作息順序）
 // 國定假日（遇週末的補假已換到平日；學校沒在「放假日」登錄也會扣掉）：115 學年。2025 年起教師節、光復節、行憲紀念日恢復放假
-const TW_HOLIDAYS=['2026-09-25','2026-09-28','2026-10-09','2026-10-26','2026-12-25','2027-01-01','2027-02-05~2027-02-10','2027-03-01'];
+// 2026-12 板橋：補到 115 學年結束（照人事行政總處 116 年辦公日曆表：春節 2/4～2/10、兒童節補假 4/6、勞動節補假 4/30、端午 6/9）
+const TW_HOLIDAYS=['2026-09-25','2026-09-28','2026-10-09','2026-10-26','2026-12-25','2027-01-01','2027-02-04~2027-02-10','2027-03-01','2027-04-05','2027-04-06','2027-04-30','2027-06-09'];
+// 上面的國定假日排到哪一天為止；調查日期超過這天，要提醒學校自己在「放假日」登錄
+const HOL_END='2027-07-31';
 const TM_RE=/^\d{1,2}:\d{2}\s*[-~～－]\s*\d{1,2}:\d{2}$/;
 // 勾的節次照作息順序；自訂時間（例：中午 12:30-13:00）也可以，照時間插進去
 function pidsOf(D,ps){const reg=D.periods.filter(p=>(ps||[]).includes(p.id)).map(p=>({id:p.id,st:pad(p.start)})),cus=(ps||[]).filter(p=>TM_RE.test(String(p))).map(p=>({id:String(p),st:pad(String(p).split(/[-~～－]/)[0].trim())}));
@@ -386,7 +392,7 @@ function selfAnswer(D,R,pk,free,note){const o=consolidate(D,R,{all:true}).find(x
   const prev=R.web&&R.web[pk],at=Math.max(Date.now(),prev?prev.at+1:0);return applyWeb(R,o,{free:free||[],note:note||'',at});}
 
 /* 開會通知：每個人一張，只列已排定的會議 */
-function notices(D,R,opt){return consolidate(D,R,Object.assign({},opt||{},{fixed:true})).map(o=>{o.meets.sort((x,y)=>String(x.m.at).localeCompare(String(y.m.at)));return o;});}
+function notices(D,R,opt){return consolidate(D,R,Object.assign({},opt||{},{fixed:true})).map(o=>{o.meets.sort((x,y)=>cmpKey(D,x.m.at,y.m.at));return o;});}
 
 /* ───── 小通知單（一張 A4 裁成 3～4 張，每位出席者一張、每場會議一張） ───── */
 const KINDS=['IEP 期初會議','IEP 期末會議','個案會議','轉銜會議'];
@@ -403,7 +409,7 @@ const ROLE_ORDER=r=>{const i=ROLES.indexOf(String(r).split('、')[0]);return i<0
 /* 開會通知小單（時間已排定）：每場會議、每位出席者一張；opt.all＝家長、專業人員也印；opt.only＝只印這幾場 */
 function slipItems(D,R,opt){opt=opt||{};const out=[];
   const ms=R.meets.filter(m=>(!opt.only||opt.only.includes(m.id))&&m.at).slice()
-    .sort((a,b)=>String(a.at).localeCompare(String(b.at))||String((stuOf(D,a.s)||{}).cls).localeCompare(String((stuOf(D,b.s)||{}).cls)));
+    .sort((a,b)=>cmpKey(D,a.at,b.at)||String((stuOf(D,a.s)||{}).cls).localeCompare(String((stuOf(D,b.s)||{}).cls)));
   ms.forEach(m=>{const s=stuOf(D,m.s),cm=s&&s.caseMgr?pName(D,R,tKey(D,s.caseMgr)):'',t0=slotInfo(D,m.at);
     const cmK=s&&s.caseMgr?tKey(D,s.caseMgr):'';
     m.p.slice().sort((a,b)=>ROLE_ORDER(a[1])-ROLE_ORDER(b[1])).forEach(x=>{const t=isTeacher(x[0]);if(!opt.all&&!t)return;if(opt.noCm&&cmK&&x[0]===cmK)return;
@@ -530,15 +536,17 @@ function progress(D,R){const list=consolidate(D,R,{all:true}),done=new Map();
     o.more=web&&!full?o.keys.filter(k=>!a[k]).length:0;done.set(o.k,web&&full?'web':paper?'paper':'');o.done=done.get(o.k);o.at=web?web.at:0;o.note=web?web.note:'';});
   const meets=R.meets.map(m=>{const wait=m.p.filter(x=>x[2]&&!done.get(x[0])).map(x=>pName(D,R,x[0]));return {m,ready:!wait.length,wait};});
   return {people:list,meets,ready:meets.filter(x=>x.ready).length};}
-function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0],more=webMore(R,o);
-  if(more)return salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：IEP 會議時間調查'+(first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'')+
-    '新增了 '+more+' 個時段，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'再打開下面同一個連結，點選新的時段（標「新」的格子）後送出：\n'+url+'\n謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');
-  return salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：提醒您填寫 IEP 會議時間調查'+(first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'')+
-    '，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'打開下面的連結，點選您可以參加的節次：\n'+url+'\n謝謝！'+(hostLabel(D,R)?'（'+hostLabel(D,R)+'）':'');}
+// 提醒訊息（2026-12 板橋：寫會議種類；家長寫「時段」、附個管和會議設定的聯絡電話；網址單獨一行）
+function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0],more=webMore(R,o),kind=R.kind||'IEP 會議',par=!o.teacher,hl=hostLabel(D,R);
+  const stu=first?'（學生 '+stuShow(first.s,'cls')+(n>1?' 等 '+n+' 位':'')+'）':'',hi='【提醒】'+salute(o.name,o.meets.map(x=>x.role).join('、'),o.teacher)+'您好：\n';
+  const cm=[...new Set(o.meets.map(x=>x.cm).filter(Boolean))].join('、'),ph=String(((D.iep||{}).cfg||{}).phone||'').trim();
+  const end=(par?'不方便用手機的話，請聯絡個管老師'+(cm?' '+cm:'')+(ph?'（'+ph+'）':'')+'。':'')+'謝謝！'+(hl?'（'+hl+'）':'');
+  if(more)return hi+kind+'時間調查'+stu+'新增了 '+more+' 個時段，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'再打開下面同一個連結，點選新的時段（標「新」的格子）後送出：\n'+url+'\n'+end;
+  return hi+'提醒您填寫 '+kind+'時間調查'+stu+'，請'+(R.due?'於 '+fmtDate(R.due)+' 前':'儘快')+'打開下面的連結，點選您'+(par?'方便的時段':'可以參加的節次')+'：\n'+url+'\n'+end;}
 
 const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,clearWeb,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,stampKeys,pubSig,webMore,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
   tKey,pName,isTeacher,stuOf,stuLabel,key,splitKey,keysOf,slotInfo,fmtDate,dateRange,genSlots,sortSlots,overlap,ctxOf,busyOf,weekBusy,
-  record,fillRest,status,cycle,meetSlots,consolidate,grid,rank,schedule,applyPlan,conflicts,crossConflicts,notices,
+  record,fillRest,status,cycle,meetSlots,consolidate,grid,rank,schedule,applyPlan,conflicts,crossConflicts,notices,cmpKey,HOL_END,
   hostId,hostLabel,mineStu,ownRounds,canEdit,invited,addMeetAs,newRoundAs,selfAnswer,
   hintLists,subjHint,subjNorm,ttCell,baseKeys,hostsOf,tBusy,pickGrid,suggestPick,buildSlots,AVOID_DEF,PREFER_DEF};
 if(typeof module!=='undefined'&&module.exports)module.exports=IEP;

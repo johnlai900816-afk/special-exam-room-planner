@@ -1,6 +1,6 @@
 /* IEP 線上連結（新版）：公開頁、iepGetSurvey、iepSubmit 都是正式上線中的舊版那一套，不改。
-   ・鑰匙只存在發布的那台電腦：localStorage「rc-iep-tok」＝{調查 id: {出席者代號: [鑰匙, 雜湊]}}（和舊版同一個鍵、同一個格式；
-     公用電腦模式存在 sessionStorage，關掉分頁就沒了，之後要「重新產生連結」）。調查單裡只有雜湊（R.tokH）。
+   ・鑰匙存在發布的那台電腦：localStorage「rc-iep-tok」＝{調查 id: {出席者代號: [鑰匙, 雜湊]}}（和舊版同一個鍵、同一個格式；
+     公用電腦模式存在 sessionStorage，關掉分頁就沒了），另外備份到雲端（下面的 syncKeys）。調查單裡只有雜湊（R.tokH）。
    ・寫 iepTok：新版的老師不在舊名單的「編輯」裡，規則不讓寫，改呼叫 nxIepPublish（functions/nx-iep.js）代寫。
    ・回覆：iepSubmit 照舊寫 iepResp/{調查}/r/{雜湊}，nxIepMirror 抄一份到 iep/{調查}/responses/{雜湊}，這裡讀新位置。 */
 import { collection, getDocs, type Firestore } from "firebase/firestore";
@@ -151,78 +151,113 @@ export async function pull(scope: RepoScope, D: RcData, R: Round): Promise<numbe
 }
 
 /* ── 連結存到雲端（2026-12 板橋：在桌機發布，換筆電就看不到連結）──
-   鑰匙另外存一份在 staff/iepkeys（規則：只有管理者／編輯讀寫，老師、檢視讀不到），換電腦打開 IEP 頁就自動帶過來。
-   格式：{ rounds: { 調查 id: { 出席者代號: [鑰匙, 雜湊] } } }。只收雜湊和調查單（R.tokH）對得上的，舊的、對不上的不帶。 */
+   兩個地方，換電腦（或公用電腦關掉分頁）打開 IEP 頁就自動帶過來：
+   ・iep/{調查}/keys/main：每份調查單一份，管理者／編輯和這份調查單的 readers（發起人、學生的個管）讀寫。
+     老師自己開的調查也有備份（2026-12 板橋：老師在辦公室電腦用「公用電腦」發布，關掉分頁連結就沒了）。格式 { tok: { 出席者代號: [鑰匙, 雜湊] } }
+   ・staff/iepkeys：舊的、整間學校一份，只有管理者／編輯（照舊讀寫，之前存的拿得到）。格式 { rounds: { 調查 id: {…} } }
+   只收雜湊和調查單（R.tokH）對得上的，舊的、對不上的不帶。 */
 const KEYS_DOC = "iepkeys";
 type KeysBlob = { rounds?: Record<string, LocalTokens> };
+const parse = <T,>(s: unknown): T | null => {
+  try {
+    return s ? (JSON.parse(String(s)) as T) : null;
+  } catch {
+    return null;
+  }
+};
 
-/** 雲端和這台電腦的鑰匙合併（兩邊互補）；雲端少了就補上去。回傳這台電腦多拿到幾把。
+/** 雲端和這台電腦的鑰匙合併（三邊互補）；雲端少了就補上去。回傳這台電腦多拿到幾把。
     要比對的雜湊以伺服器上最新的調查單為準（同一個交易裡讀）：這台電腦的畫面可能還沒更新，
-    拿舊的雜湊去比會把別台剛存上去的新鑰匙蓋掉（2026-12-16 板橋：重新產生一位家長的連結後，別台一直看不到）。 */
-export async function syncKeys(scope: RepoScope, rounds: Round[], via?: { db: Firestore; uid: string }): Promise<number> {
+    拿舊的雜湊去比會把別台剛存上去的新鑰匙蓋掉（2026-12-16 板橋：重新產生一位家長的連結後，別台一直看不到）。
+    staff：要不要一起用 staff/iepkeys（預設看 scope.role；老師讀不到那份） */
+export async function syncKeys(scope: RepoScope, rounds: Round[], via?: { db: Firestore; uid: string; staff?: boolean }): Promise<number> {
   const fb = via ? null : firebase();
   const db = via ? via.db : fb?.db;
   const uid = via ? via.uid : fb?.auth.currentUser?.uid;
   if (!db || !uid || !rounds.length) return 0;
+  const staff = via?.staff ?? (scope.role === "admin" || scope.role === "editor");
   const { doc, runTransaction, serverTimestamp } = await import("firebase/firestore");
   const base = `schools/${scope.sid}/terms/${scope.termId}/`;
   const ref = doc(db, base + "staff/" + KEYS_DOC);
+  const stamp = (rev: number) => ({ rev, updatedBy: uid, updatedAt: serverTimestamp() });
   let got = 0;
   await runTransaction(db, async (tx) => {
-    const s = await tx.get(ref);
-    const cur = s.exists() ? (s.data() as { json?: string; rev?: number }) : null;
-    let blob: KeysBlob = {};
-    try {
-      blob = cur?.json ? (JSON.parse(cur.json) as KeysBlob) : {};
-    } catch {
-      blob = {};
+    // 交易裡所有讀取都要在寫入之前
+    let cur: { json?: string; rev?: number } | null = null;
+    if (staff) {
+      const s = await tx.get(ref);
+      cur = s.exists() ? (s.data() as { json?: string; rev?: number }) : null;
     }
-    const cloud = blob.rounds || {};
+    const cloud = parse<KeysBlob>(cur?.json)?.rounds || {};
     const all = readAll();
-    // 只讀有連結（這台或雲端）的調查單
+    // 只讀有連結（這台、雲端或調查單上）的調查單
     const ids = rounds.map((R) => R.id).filter((id) => Object.keys(cloud[id] || {}).length || Object.keys(all[id] || {}).length || Object.keys(rounds.find((R) => R.id === id)?.tokH || {}).length);
     const fresh = new Map<string, Record<string, string>>();
+    const per = new Map<string, { rev: number; exists: boolean; tok: LocalTokens }>();
     for (const id of ids) {
       const rs = await tx.get(doc(db, base + "iep/" + id));
+      // 調查單已經刪掉了：不讀它的鑰匙（老師的規則要讀調查單的 readers，讀不到）
       if (!rs.exists()) {
         fresh.set(id, {});
         continue;
       }
-      try {
-        fresh.set(id, (JSON.parse(String((rs.data() as { json?: string }).json || "{}")) as Round).tokH || {});
-      } catch {
-        fresh.set(id, rounds.find((R) => R.id === id)?.tokH || {});
-      }
+      fresh.set(id, parse<Round>((rs.data() as { json?: string }).json)?.tokH || rounds.find((R) => R.id === id)?.tokH || {});
+      const ks = await tx.get(doc(db, base + "iep/" + id + "/keys/main"));
+      const kd = ks.exists() ? (ks.data() as { json?: string; rev?: number }) : null;
+      per.set(id, { rev: kd?.rev || 0, exists: ks.exists(), tok: parse<{ tok?: LocalTokens }>(kd?.json)?.tok || {} });
     }
     let up = false;
     got = 0;
+    const writes: (() => void)[] = [];
     ids.forEach((id) => {
       const want = fresh.get(id) || {};
       const loc = (all[id] = all[id] || {});
-      const cl = (cloud[id] = cloud[id] || {});
+      const cl = staff ? (cloud[id] = cloud[id] || {}) : null;
+      const p = per.get(id);
+      let pup = false;
       Object.keys(want).forEach((pk) => {
         const ok = (v: [string, string] | undefined) => !!v && v[1] === want[pk];
-        if (!ok(loc[pk]) && ok(cl[pk])) {
-          loc[pk] = cl[pk];
+        const best = [loc[pk], p?.tok[pk], cl?.[pk]].find(ok);
+        if (!best) return;
+        if (!ok(loc[pk])) {
+          loc[pk] = best;
           got++;
         }
-        if (ok(loc[pk]) && !ok(cl[pk])) {
-          cl[pk] = loc[pk];
+        if (cl && !ok(cl[pk])) {
+          cl[pk] = best;
           up = true;
+        }
+        if (p && !ok(p.tok[pk])) {
+          p.tok[pk] = best;
+          pup = true;
         }
       });
       // 調查單已經沒有的人：雲端那份拿掉
-      Object.keys(cl).forEach((pk) => {
-        if (!want[pk]) {
-          delete cl[pk];
-          up = true;
-        }
-      });
-      if (!Object.keys(cl).length) delete cloud[id];
+      if (cl) {
+        Object.keys(cl).forEach((pk) => {
+          if (!want[pk]) {
+            delete cl[pk];
+            up = true;
+          }
+        });
+        if (!Object.keys(cl).length) delete cloud[id];
+      }
+      if (p) {
+        Object.keys(p.tok).forEach((pk) => {
+          if (!want[pk]) {
+            delete p.tok[pk];
+            pup = true;
+          }
+        });
+        const r = doc(db, base + "iep/" + id + "/keys/main");
+        if (!Object.keys(p.tok).length) {
+          if (p.exists) writes.push(() => tx.delete(r));
+        } else if (pup) writes.push(() => tx.set(r, { json: JSON.stringify({ tok: p.tok }), ...stamp(p.rev + 1) }));
+      }
     });
     writeAll(all);
-    if (!up) return;
-    tx.set(ref, { json: JSON.stringify({ rounds: cloud }), rev: (cur?.rev || 0) + 1, updatedBy: uid, updatedAt: serverTimestamp() });
+    if (staff && up) writes.push(() => tx.set(ref, { json: JSON.stringify({ rounds: cloud }), ...stamp((cur?.rev || 0) + 1) }));
+    writes.forEach((w) => w());
   });
   return got;
 }

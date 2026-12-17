@@ -14,7 +14,7 @@ import { firebase } from "@/lib/firebase";
 import { COL_NAME, diffRecords, summarize, summaryText } from "@/lib/nx/apply";
 import { backupName, encOpen, encPack, isEnc, packBackup, parseBackup, restoreOps, type ParsedBackup } from "@/lib/nx/backup";
 import { setCurrentTerm } from "@/lib/nx/members";
-import { NEW_TERM_DEFAULT, newTermOps, newTermWhat, planNewTerm, suggestTermId, TERM_ID_RE, type NewTermOpt } from "@/lib/nx/term";
+import { iepLeft, iepNowUsed, NEW_TERM_DEFAULT, newTermOps, newTermWhat, planNewTerm, suggestTermId, TERM_ID_RE, type IepLeft, type NewTermOpt } from "@/lib/nx/term";
 import { createFirestoreRepo } from "@/lib/repo";
 
 function download(name: string, text: string) {
@@ -197,6 +197,21 @@ function Versions() {
   );
 }
 
+/** 還沒結束的 IEP 調查（2026-12 板橋）：開始新學期不帶過去，確認前講清楚會怎樣。
+    不做「帶到新學期」：連結的 iepTok 記著這學期的代碼，回覆只會抄到這學期；帶過去的調查在新學期收不到回覆，
+    而且還沒讀回來的線上回覆也留在這學期，比不帶更容易出錯。 */
+function iepWarn(L: IepLeft): string[] {
+  if (!L.n) return [];
+  const parts = [L.open && L.open + " 場還沒排時間", L.later && L.later + " 場排在今天以後"].filter(Boolean).join("、");
+  const names = L.names.slice(0, 5).join("、") + (L.names.length > 5 ? "…等" : "");
+  return [
+    "IEP 調查 " + L.n + " 份還沒結束（" + parts + "）：" + names,
+    "・這些調查不會帶到新學期：新學期的 IEP 會議頁看不到，老師的「填空堂」邀請" + (L.invites ? "（" + L.invites + " 份）" : "") + "和今天頁「要開的會」也會不見，之後也沒有畫面可以回到這學期查看。",
+    L.pub ? "・已經發出去的連結（" + L.pub + " 份調查）在回覆期限前還能填，但答案只會存到這學期，新學期看不到。" : "",
+    "・建議先到 IEP 會議把這些會議排好時間、印好開會通知，再開始新學期；不然開學後要在新學期重新建立調查、重新發連結給大家。",
+  ].filter(Boolean);
+}
+
 function NewTerm() {
   const { x, R, D, repo } = useAdmin();
   const { busy, run } = useApply();
@@ -208,6 +223,11 @@ function NewTerm() {
   const legacy = !x.demo && x.school?.mode === "legacy";
   const canAdmin = x.admin?.role === "admin";
   const what = newTermWhat(o);
+  // 2026-12 板橋：IEP 調查不帶過去、目前課表改回排課系統，確認前一起講
+  const left = useMemo(() => iepLeft(D, R), [D, R]);
+  const nowUsed = iepNowUsed(D);
+  const items = nowUsed ? [...what, "IEP 會議設定改回「用排課系統的正式課表」，這學期登錄的目前課表清掉"] : what;
+  const warn = iepWarn(left);
   const chk = (k: keyof NewTermOpt, label: string, strong?: boolean) => (
     <label className="flex min-h-10 items-center gap-2">
       <input type="checkbox" className="size-5" checked={!!o[k]} onChange={(e) => setO({ ...o, [k]: e.target.checked })} />
@@ -217,7 +237,8 @@ function NewTerm() {
 
   const start = async () => {
     if (!TERM_ID_RE.test(termId)) return toast("學期代碼只能用小寫英數、-、_（2–40 字）");
-    if (!confirm("開始新學期（" + (o.title || termId) + "）：\n" + (what.length ? what.map((w) => "・" + w).join("\n") : "只改學期名稱") + "\n\n確定嗎？")) return;
+    const ask = "開始新學期（" + (o.title || termId) + "）：\n" + (items.length ? items.map((w) => "・" + w).join("\n") : "只改學期名稱") + (warn.length ? "\n\n注意：" + warn.join("\n") : "");
+    if (!confirm(ask + "\n\n確定嗎？")) return;
     if (x.demo) {
       // 範例資料只有一個學期：直接換成新學期的內容
       const ok = await run(diffRecords(R, plan.records, ["term", "teachers", "classes", "groups", "students", "privates", "staff", "iep", "versions", "lockLog"]), "已開始新學期（範例資料）");
@@ -272,6 +293,16 @@ function NewTerm() {
             新學期：學生 {plan.counts.students}、老師 {plan.counts.teachers}、課程 {plan.counts.groups}
             {o.promote ? "；升級 " + plan.up + " 人、畢業 " + plan.grad + " 人" : ""}
           </p>
+          {nowUsed && <p className="mt-1 text-sm text-mute">IEP 會議設定會改回「用排課系統的正式課表」，這學期登錄的目前課表會清掉（開學後課表不一樣了）。</p>}
+          {warn.length > 0 && (
+            <div className="mt-3">
+              <Note tone="warn">
+                {warn.map((w) => (
+                  <p key={w}>{w}</p>
+                ))}
+              </Note>
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={() => download(backupName(false), JSON.stringify(packBackup(R, repo.scope.sid, repo.scope.termId), null, 1))}>先下載備份</Button>
             <Button tone="danger" disabled={busy || going} onClick={start}>

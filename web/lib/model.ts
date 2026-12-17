@@ -231,6 +231,8 @@ export interface IepInviteDoc {
   seen?: string[];
   /** 時段加進來的時間 { 時段: 毫秒 }（發起人寫；舊的回覆沒有 seen 時用） */
   kat?: Record<string, number>;
+  /** 在別的地方填好了（發起人寫）：'paper'＝承辦登錄的紙本、'link'＝用連結填的。填空堂當作已填（2026-12 板橋） */
+  done?: string;
 }
 
 export interface ExamDoc {

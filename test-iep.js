@@ -359,5 +359,14 @@ function sample(){const D=C.defaultData(),M=C.compile(D),R=C.solve(M,C.toState(M
   ok(!G.hasTT&&G.rows.every(r=>r.cells.every(c=>c&&c.subj===''&&c.tint===''))&&I.suggestPick(G).length===0,'沒有原班課表：格子都是中性，不標科目');
 }
 
+// 2026-12 板橋：導師姓名有空白（半形、全形）也對得到名冊；以前 /s+/ 拿掉的是字母 s
+{
+  const D=sample(),t={id:'zs0',name:'葉大明'};D.teachers.push(t);
+  const sp='葉　大明',sp2='葉 大明';
+  ok(I.tKey(D,sp)==='t:'+t.id&&I.tKey(D,sp2)==='t:'+t.id,'姓名中間有全形或半形空白（'+sp+'）也對得到名冊的'+t.name);
+  D.teachers.push({id:'zs1',name:'Lia'});
+  ok(I.tKey(D,'Lisa')!=='t:zs1','英文名字的 s 不會被拿掉（Lisa 不會對到 Lia）');
+}
+
 console.log(fail?('\n有 '+fail+' 項失敗'):'\n全部通過');
 process.exit(fail?1:0);

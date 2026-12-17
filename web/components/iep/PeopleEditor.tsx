@@ -129,7 +129,19 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
             >
               加入
             </Button>
-            <Button size="sm" tone="ghost" onClick={() => onM((d, r, mm) => void IEP.rederive(d, r, mm))}>
+            <Button
+              size="sm"
+              tone="ghost"
+              onClick={() => {
+                // 手動拿掉的人照名冊不會自己回來（m.no）：問要不要一起加回來（2026-12 板橋）
+                const no = (m.no || []).filter((k) => !k.startsWith("x:"));
+                const back = no.length > 0 && confirm("之前手動拿掉的 " + no.length + " 位：" + no.map((k) => IEP.pName(D, R, k)).join("、") + "\n\n要不要也照名冊加回來？\n按「確定」加回來；按「取消」只帶入其他人，他們維持拿掉。");
+                onM((d, r, mm) => {
+                  if (back) mm.no = (mm.no || []).filter((k) => k.startsWith("x:"));
+                  IEP.rederive(d, r, mm);
+                });
+              }}
+            >
               照名冊重新帶入
             </Button>
           </div>

@@ -7,12 +7,22 @@ export function toast(msg: string): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EV, { detail: msg }));
 }
 
-/** 寫入失敗時的一句話（rev 衝突、權限、網路） */
+/** 網路斷線、逾時、伺服器忙（Firestore／Functions 的錯誤代碼，可能帶 functions/ 前綴） */
+const NET = /^(functions\/)?(unavailable|deadline-exceeded|cancelled|aborted|resource-exhausted|internal|unknown)$/;
+/** 看起來是中文（自己寫的錯誤訊息、Function 回傳的說明）才直接給使用者看 */
+const zh = (s: string) => /[一-鿿]/.test(s);
+
+/** 寫入失敗時的一句話（rev 衝突、權限、網路）。不給使用者看英文的原始訊息（2026-12 板橋） */
 export function failText(e: unknown): string {
   const x = e as { code?: string; message?: string };
-  if (x?.code === "rev-conflict") return "內容剛被別人更新，已重新讀取，請再改一次";
-  if (x?.code === "permission-denied" || /permission/i.test(String(x?.code))) return x.message && !/Missing or insufficient/.test(x.message) ? x.message : "沒有權限";
-  return "沒有存到：" + (x?.message || x?.code || String(e));
+  const code = String(x?.code || "");
+  const msg = String(x?.message || "");
+  if (code === "rev-conflict") return "內容剛被別人更新，已重新讀取，請再改一次";
+  if (code === "permission-denied" || /permission/i.test(code)) return msg && zh(msg) ? msg : "沒有權限";
+  if (msg && zh(msg)) return "沒有存到：" + msg;
+  if (NET.test(code) || /network|offline|failed to fetch|timeout|timed out|unavailable|deadline/i.test(msg) || (typeof navigator !== "undefined" && navigator.onLine === false))
+    return "網路不穩，沒有送出，請再按一次";
+  return "沒有存到，請再按一次；一直不行請截圖給管理者" + (code ? "（" + code + "）" : "");
 }
 
 export function Toaster() {

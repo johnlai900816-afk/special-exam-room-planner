@@ -3,6 +3,7 @@
    建好之後由 Function nxSetCurrentTerm 把 schools/{sid}.currentTerm 換過去（學校文件只有 Function 能寫）。
    單元測試：test/admin.test.ts。 */
 import { CORE } from "../core";
+import type { Round } from "../iep";
 import type { TermRecords } from "../model";
 import { emptyRecords, splitD, toCoreD, type BatchOp, type WritableCol } from "../repo";
 import type { RcData } from "../types";
@@ -47,6 +48,50 @@ export function newTermWhat(o: NewTermOpt): string[] {
   ].filter(Boolean) as string[];
 }
 
+const ymd = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+
+/** 還沒結束的 IEP 調查（2026-12 板橋）：有場次還沒排時間，或排的日期是今天以後。
+    開始新學期不帶過去（連結的 iepTok 記著舊學期，回覆只會抄到舊學期，帶過去也收不到），確認前要列出來；
+    改會議設定時也用這個數「進行中的調查」。 */
+export interface IepLeft {
+  /** 幾份 */
+  n: number;
+  /** 幾場還沒排時間 */
+  open: number;
+  /** 幾場排在今天以後（含今天） */
+  later: number;
+  /** 已經發連結的有幾份 */
+  pub: number;
+  /** 填空堂邀請幾份 */
+  invites: number;
+  names: string[];
+}
+export function iepLeft(D: RcData, R?: Pick<TermRecords, "iepInvite"> | null, today = ymd(new Date())): IepLeft {
+  const rounds = ((D as { iep?: { rounds?: Round[] } }).iep?.rounds || []) as Round[];
+  const out: IepLeft = { n: 0, open: 0, later: 0, pub: 0, invites: 0, names: [] };
+  const ids = new Set<string>();
+  rounds.forEach((r) => {
+    const ms = Array.isArray(r.meets) ? r.meets : [];
+    const open = ms.filter((m) => !m.at).length;
+    const later = ms.filter((m) => m.at && String(m.at).slice(0, 10) >= today).length;
+    if (!open && !later) return;
+    out.n++;
+    out.open += open;
+    out.later += later;
+    if ((r.pub || []).length) out.pub++;
+    out.names.push(String(r.name || "（沒有名稱）"));
+    ids.add(r.id);
+  });
+  out.invites = Object.values(R?.iepInvite || {}).filter((v) => ids.has(v.roundId)).length;
+  return out;
+}
+
+/** 有登錄「目前課表」或選了用它（開始新學期會改回排課系統、清掉目前課表） */
+export function iepNowUsed(D: RcData): boolean {
+  const st = (D.settings || {}) as { iepSrc?: string; iepNow?: Record<string, unknown> };
+  return !!st.iepSrc || !!(st.iepNow && Object.keys(st.iepNow).length);
+}
+
 export interface NewTermPlan {
   records: TermRecords;
   D: RcData;
@@ -64,6 +109,13 @@ export function planNewTerm(records: TermRecords, opt: NewTermOpt): NewTermPlan 
   const r = (CORE as unknown as { newTerm(D: RcData, o: unknown): { grad: number; up: number } }).newTerm(D, o);
   // 新學期不帶：IEP 調查、試排與版本、鎖課紀錄、交接基準以外的舊點名（點名本來就不在 D 裡）
   if (D.iep && typeof D.iep === "object") D.iep = { ...(D.iep as object), rounds: [] };
+  // 2026-12 板橋：上學期登錄的「目前課表」到新學期就過時了，改回用排課系統的正式課表
+  if (D.settings && typeof D.settings === "object") {
+    const st = D.settings as Record<string, unknown>;
+    delete st.iepSrc;
+    delete st.iepNow;
+    delete st.iepNowAt;
+  }
   delete D.sched;
   delete D.lockLog;
   delete D.lockLast;

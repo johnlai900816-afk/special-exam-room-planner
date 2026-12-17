@@ -16,7 +16,8 @@ const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
 const FS = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const SID = "s9";
 const T = `schools/${SID}/terms/t1`;
-const scope = { sid: SID, termId: "t1" } as Parameters<typeof syncKeys>[0];
+const scope = { sid: SID, termId: "t1", role: "editor" } as Parameters<typeof syncKeys>[0];
+const tScope = { sid: SID, termId: "t1", role: "teacher", tid: "k7" } as Parameters<typeof syncKeys>[0];
 
 class Mem {
   m = new Map<string, string>();
@@ -37,6 +38,7 @@ const on = (pc: typeof pcA) => ((globalThis as unknown as { window: unknown }).w
 let env: RulesTestEnvironment;
 let app: FirebaseApp;
 let via: { db: Firestore; uid: string };
+const apps: FirebaseApp[] = [];
 
 async function authRest(path: string, body: unknown, owner = false) {
   const r = await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/${path}?key=fake`, {
@@ -84,8 +86,32 @@ beforeAll(async () => {
 afterAll(async () => {
   delete (globalThis as unknown as { window?: unknown }).window;
   if (app) await deleteApp(app);
+  for (const a of apps) await deleteApp(a);
   await env?.cleanup();
 });
+
+/** 再登入一位老師（custom claims：teacher、tid） */
+async function teacher(email: string, tid: string) {
+  const u = await authRest("accounts:signUp", { email, password: "pass1234", returnSecureToken: true });
+  await authRest(`projects/${PROJECT}/accounts:update`, { localId: u.localId, emailVerified: true, customAttributes: JSON.stringify({ sid: SID, role: "teacher", tid }) }, true);
+  const a = initializeApp({ projectId: PROJECT, apiKey: "fake", authDomain: "localhost" }, "keys-" + tid);
+  apps.push(a);
+  const auth = getAuth(a);
+  connectAuthEmulator(auth, "http://" + AUTH, { disableWarnings: true });
+  const cred = await signInWithEmailAndPassword(auth, email, "pass1234");
+  await cred.user.getIdToken(true);
+  const db = getFirestore(a);
+  connectFirestoreEmulator(db, FS[0], +FS[1]);
+  return { db, uid: cred.user.uid };
+}
+const roundKeys = async (rid: string) => {
+  let j: { tok?: Record<string, [string, string]> } = {};
+  await env.withSecurityRulesDisabled(async (c) => {
+    const s = await getDoc(doc(c.firestore(), T + "/iep/" + rid + "/keys/main"));
+    j = JSON.parse(String(s.data()?.json || "{}"));
+  });
+  return j.tok || {};
+};
 
 describe("連結的鑰匙：兩台電腦互補", () => {
   it("A 發布 → 雲端有；B 打開就拿到", async () => {
@@ -123,5 +149,32 @@ describe("連結的鑰匙：兩台電腦互補", () => {
     on(pcA);
     await syncKeys(scope, [{ id: "r1", tokH: { "t:a": "h1", "x:b": "h3" } } as unknown as Round], via);
     expect((await cloud()).r1).toBeUndefined();
+  });
+});
+
+describe("老師自己開的調查也有雲端備份（iep/{調查}/keys/main，2026-12 板橋）", () => {
+  it("老師在 A（公用電腦）發布、關掉分頁；在 B 打開就拿到；別的老師讀不到；管理者也拿得到", async () => {
+    const R = { id: "t9", tokH: { "t:k7": "h7", "n:s1": "h8" } } as unknown as Round;
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), T + "/iep/t9"), { ord: 0, name: "", due: "", stuIds: [], readers: ["k7"], json: JSON.stringify(R), rev: 1, updatedBy: "seed", updatedAt: new Date(0) });
+    });
+    const me = await teacher("k7@school.test", "k7");
+    const other = await teacher("k8@school.test", "k8");
+    const pcC = { localStorage: new Mem(), sessionStorage: new Mem() };
+    on(pcA);
+    saveTokens("t9", { "t:k7": ["k7k", "h7"], "n:s1": ["k8k", "h8"] });
+    expect(await syncKeys(tScope, [R], me)).toBe(0);
+    expect(await roundKeys("t9")).toEqual({ "t:k7": ["k7k", "h7"], "n:s1": ["k8k", "h8"] });
+    // 老師不碰 staff/iepkeys
+    expect((await cloud()).t9).toBeUndefined();
+    on(pcB);
+    expect(await syncKeys(tScope, [R], me)).toBe(2);
+    expect(localTokens("t9")["n:s1"]).toEqual(["k8k", "h8"]);
+    on(pcC);
+    await expect(syncKeys({ ...tScope, tid: "k8" } as typeof tScope, [R], other)).rejects.toBeTruthy();
+    expect(localTokens("t9")).toEqual({});
+    // 管理者打開（在 staff/iepkeys 也存一份）
+    expect(await syncKeys(scope, [R], via)).toBe(2);
+    expect(Object.keys((await cloud()).t9).sort()).toEqual(["n:s1", "t:k7"]);
   });
 });

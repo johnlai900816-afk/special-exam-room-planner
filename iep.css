@@ -83,6 +83,12 @@ table.iepans td button.c.a{background:var(--sunk);color:var(--mute);font-size:11
 .iepcut.n6 .iepqr{width:38mm;height:38mm;align-self:start}
 .iepcut.n6 .slip{padding:3.5mm 4mm}.iepcut.n6 .hd{flex-direction:column;align-items:flex-start;gap:0}.iepcut.n6 .hd span{max-width:100%;font-size:10.5pt}.iepcut.n6 .qs .hd span{display:none}.iepcut.n6 .hd b{font-size:12pt}.iepcut.n6 .to{font-size:11.5pt}.iepcut.n6 .qs .due{font-size:11.5pt}
 .iepcut.n6 .url{font-size:11pt;line-height:1.2}
+/* QR 小單的「怎麼掃」那一行（iepPrint.ts 的 p.hw；2026-12 板橋）：小一點、灰一點。實際量過放得下：
+   一張 4 份：「範圍」「承辦」併成一行；一張 6 份：旁邊那欄太窄，拿掉「手機掃描 QR Code，點選…」那一行，換成這一行（線上表單本身會說要點有空的節次）。
+   :has(.hw)＝只動新版的小單，舊版 iep.js 的小單沒有這一行，不受影響 */
+.iepcut .slip.qs p.hw{font-size:.85em;color:#444;margin:.5mm 0;line-height:1.3}
+.iepcut.n4 .slip.qs:has(.hw) .qb p:not(.url):not(:first-child){display:inline-block;margin-right:5mm}
+.iepcut.n6 .slip.qs .qa:has(.hw)>p:not(.hw):not(.due){display:none}
 .iepcut .iepqr img,.iepcut .iepqr canvas{width:100%!important;height:100%!important}
 .iepqr.big{width:220px;height:220px;margin:6px 0;max-width:100%}
 .iepqr.big img,.iepqr.big canvas{width:100%!important;height:auto!important}
@@ -140,54 +146,57 @@ table.iepgrid td button.bz{background:repeating-linear-gradient(135deg,var(--sun
 .pg.iepA4.mt table.mtw td.no{background:repeating-linear-gradient(135deg,#fff 0 4px,#ccc 4px 5px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 /* 媒合（依學生月曆、依課表）— 畫面 */
 table.iepcal{border-collapse:separate;border-spacing:3px}
-table.iepcal th{font-size:12.5px;color:var(--mute);font-weight:600;white-space:nowrap;padding:1px 4px;text-align:center}
-table.iepcal th small{display:block;font-weight:normal;font-size:11px}
+table.iepcal th{font-size:.8125rem;color:var(--mute);font-weight:600;white-space:nowrap;padding:1px 4px;text-align:center}
+table.iepcal th small{display:block;font-weight:normal;font-size:.75rem}
 table.iepcal tbody th{position:sticky;left:0;background:var(--card);text-align:right;z-index:1}
-table.iepcal tbody th small{display:inline;font-size:11.5px}
+table.iepcal tbody th small{display:inline;font-size:.75rem}
 table.iepcal td{padding:0}
 table.iepcal td.off{background:repeating-linear-gradient(135deg,var(--card) 0 4px,var(--line) 4px 5px);border-radius:8px;min-width:5.6rem}
-table.iepcal td button{width:5.6rem;min-height:40px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;line-height:1.25;padding:3px 5px;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:left}
+table.iepcal td button{width:5.6rem;min-height:40px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink2);font:inherit;font-size:.8125rem;line-height:1.25;padding:3px 5px;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:left}
 table.iepcal td button.ok{background:var(--ok-l);border-color:color-mix(in srgb,var(--ok) 35%,transparent);color:var(--ok)}
 table.iepcal td button.maybe{background:var(--warn-l);border-color:color-mix(in srgb,var(--warn) 35%,transparent);color:var(--ink2)}
 table.iepcal td button.bad{background:var(--bad-l);border-color:color-mix(in srgb,var(--bad) 45%,transparent);color:var(--ink2)}
 table.iepcal td button.st{background:var(--ink);border-color:var(--ink);color:var(--card)}
-table.iepcal td button .big{display:block;text-align:center;font-size:19px;font-weight:700;line-height:1}
+table.iepcal td button .big{display:block;text-align:center;font-size:1.1875rem;font-weight:700;line-height:1}
 table.iepcal td button .who{display:flex;flex-direction:column;gap:1px}
 table.iepcal td button .wv{display:flex;align-items:center;justify-content:space-between;gap:3px;white-space:nowrap}
 table.iepcal td button .wv .nm{overflow:hidden;text-overflow:ellipsis}
-table.iepcal td button .wv i{font-style:normal;font-size:12px;line-height:1;flex-shrink:0}
+table.iepcal td button .wv i{font-style:normal;font-size:.8125rem;line-height:1;flex-shrink:0}
 table.iepcal td button .wv.n .nm{color:var(--bad);font-weight:700}
 table.iepcal td button .wv.u .nm,table.iepcal td button .wv.u i{color:var(--mute);font-weight:700}
 table.iepcal td button .wv.m i{color:var(--warn);font-weight:700}
 table.iepcal td button.sel{outline:3px solid var(--blue,#2f6fde);outline-offset:1px}
 .ieplegend i.lg.ok{background:var(--ok-l);border-color:#a9cdb9}.ieplegend i.lg.maybe{background:var(--warn-l);border-color:#e8cf9f}.ieplegend i.lg.bad{background:var(--bad-l);border-color:#e6b7ab}.ieplegend i.lg.st{background:var(--ink);border-color:var(--ink)}
-span.ans{font-size:13px;padding:1px 8px;border-radius:999px;background:var(--card)}
+span.ans{font-size:.875rem;padding:1px 8px;border-radius:999px;background:var(--card)}
 span.ans.y{background:var(--ok-l);color:var(--ok)}span.ans.n{background:var(--bad-l);color:var(--bad)}span.ans.m{background:var(--warn-l);color:var(--warn)}span.ans.u{color:var(--mute)}
-button.ansb{min-width:34px;min-height:32px;border:1px solid var(--line2);border-radius:8px;background:var(--card);font:inherit;font-size:14px;cursor:pointer}
+button.ansb{min-width:2.75rem;min-height:2.75rem;padding:0 .6rem;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:.9375rem;cursor:pointer;white-space:nowrap}
 button.ansb:hover{background:var(--hover,var(--sunk))}
-table.iepwk{border-collapse:collapse;width:100%;min-width:640px;table-layout:fixed}
-table.iepwk th,table.iepwk td{border:1px solid var(--line);padding:3px;vertical-align:top;font-size:12.5px}
+table.iepwk{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;table-layout:fixed;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+table.iepwk th,table.iepwk td{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px;vertical-align:top;font-size:.8125rem}
 table.iepwk thead th{background:var(--sunk);color:var(--mute);font-weight:600;text-align:center}
+table.iepwk tbody th,table.iepwk thead th:first-child{position:sticky;left:0;z-index:1}
 table.iepwk tbody th{width:5.5rem;background:var(--sunk);color:var(--ink2);font-weight:600;text-align:center;vertical-align:middle}
-table.iepwk tbody th small{display:block;font-weight:normal;font-size:11px;color:var(--mute)}
+table.iepwk tbody th small{display:block;font-weight:normal;font-size:.75rem;color:var(--mute)}
 table.iepwk td.off{background:repeating-linear-gradient(135deg,var(--card) 0 4px,var(--line) 4px 5px)}
-table.iepwk button.chip{display:inline-block;margin:1px;padding:1px 6px;border-radius:999px;border:1px solid transparent;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
-table.iepwk button.chip.ok{background:var(--ok-l);color:var(--ok);border-color:#a9cdb9}
-table.iepwk button.chip.maybe{background:var(--warn-l);color:var(--warn);border-color:#e8cf9f}
-table.iepwk button.chip.st{background:var(--ink);color:var(--card);font-weight:700}
+table.iepwk button.chip,.iepwkd button.chip{display:inline-flex;align-items:center;min-height:2.25rem;margin:2px;padding:4px 10px;border-radius:999px;border:1px solid transparent;font:inherit;font-size:.875rem;line-height:1.2;cursor:pointer;white-space:nowrap}
+table.iepwk button.chip.ok,.iepwkd button.chip.ok{background:var(--ok-l);color:var(--ok);border-color:#a9cdb9}
+table.iepwk button.chip.maybe,.iepwkd button.chip.maybe{background:var(--warn-l);color:var(--warn);border-color:#e8cf9f}
+table.iepwk button.chip.st,.iepwkd button.chip.st{background:var(--ink);color:var(--card);font-weight:700}
 /* 調查頁的「下一步」 */
-.iepnext{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--sunk);color:var(--ink)}
-.iepnext p{flex:1 1 18rem;margin:0;font-size:15px;line-height:1.55}
-.iepnext svg{flex-shrink:0}
+.iepnext:is(.todo,.wait,.done){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px 12px;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--sunk);color:var(--ink)}
+.iepnext:is(.todo,.wait,.done) p{flex:1 1 18rem;margin:0;font-size:.9375rem;line-height:1.55}
+.iepnext:is(.todo,.wait,.done) svg{flex-shrink:0}
+.iepnext .go{display:flex;flex-wrap:wrap;gap:8px}
 .iepnext.todo{background:var(--blue-l);border-color:color-mix(in srgb,var(--blue) 30%,transparent)}.iepnext.todo svg{color:var(--blue)}
 .iepnext.wait{background:var(--warn-l);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}.iepnext.wait svg{color:var(--warn)}
 .iepnext.done{background:var(--ok-l);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}.iepnext.done svg{color:var(--ok)}
 .ieptabs button i.nextdot{width:8px;height:8px;border-radius:50%;background:var(--bad);display:inline-block;margin-left:2px}
 /* 調查頁的步驟分頁 */
-.ieptabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-.ieptabs button{flex-shrink:0;display:flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--ink2);box-shadow:0 0 0 1px var(--line);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.ieptabs{display:flex;flex-wrap:wrap;gap:4px;padding-bottom:2px}
+.ieptabs button{flex-shrink:0;display:flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:999px;background:var(--card);color:var(--ink2);box-shadow:0 0 0 1px var(--line);font:inherit;font-size:.875rem;cursor:pointer;white-space:nowrap}
 .ieptabs button[aria-selected=true]{background:var(--ink);color:var(--on-ink,#fff);font-weight:700;box-shadow:none}
-.ieptabs button small{font-size:12px;opacity:.75;font-weight:normal}
+.ieptabs button small{font-size:.8125rem;opacity:.85;font-weight:normal}
+.ieptabs button .sh{display:none}
 @media print{
   .iepui{display:none!important}
   .pg.iepA4{page:iepP;width:auto;margin:0}
@@ -269,3 +278,115 @@ table.iepgrid td button.bz.fz{background:var(--warn-l);color:var(--warn);font-we
 .iepcut .ntc.blank .ln{display:inline-block;border-bottom:1px solid #000;height:1.1em;vertical-align:-.15em}
 .iepcut .ntc.blank p.big{text-align:left}
 .iepcut.n4 .ntc .nt{padding-bottom:.6mm;margin-bottom:1.2mm}.iepcut.n4 .ntc .sg{margin-top:.5mm}
+/* ── 2026-12 板橋：新版（web/）IEP 頁的手機版面 ──
+   .nx-shell＝新版外框（AdminShell／TeacherShell）；舊版 index.html 沒有，不受影響。手機＝639px 以下（Tailwind sm 以下）。 */
+/* 新版手機的頂端列（sticky，約 3.5rem）和底部分頁列（fixed，約 3.5rem＋安全區）：捲到某個東西時不要被蓋住 */
+@media (max-width:767px){
+  html:has(.nx-shell){scroll-padding-top:4rem;scroll-padding-bottom:calc(4.5rem + env(safe-area-inset-bottom))}
+  .nx-shell .ieppv{top:calc(3.5rem + 1px)}
+}
+/* 預覽的 A4 紙：手機上縮到畫面寬（只有畫面；印出來照實際大小） */
+@media screen and (max-width:767px){.nx-shell #outArea .pg{zoom:.62}}
+@media screen and (max-width:480px){.nx-shell #outArea .pg{zoom:.46}}
+/* 舊版也用的樣式：新版改用 rem，跟著「字的大小」（標準字級時和原本一樣大） */
+.nx-shell .ieplegend{font-size:.8125rem}
+.nx-shell table.iepans th,.nx-shell table.iepans td{font-size:.8125rem}
+.nx-shell table.iepans td button.c{font-size:.875rem}
+.nx-shell table.iepans td button.c.a{font-size:.75rem}
+.nx-shell table.iepgrid th{font-size:.8125rem}
+.nx-shell table.iepgrid th small{font-size:.75rem}
+.nx-shell table.iepgrid td button{font-size:.8125rem}
+/* 左右滑動的表格（ScrollX.tsx）：放不下時上面一行提示、右邊淡出 */
+.iepsx{max-width:100%}
+.iepsx-h{margin:0 0 4px;font-size:.875rem;color:var(--mute);text-align:center}
+.iepsx-b{position:relative}
+.iepsx-in{overflow-x:auto;max-width:100%}
+.iepsx-c{width:max-content;min-width:100%}
+.iepsx-b::after{content:"";position:absolute;top:0;right:0;bottom:0;width:28px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:4;background:linear-gradient(to left,var(--card),transparent)}
+.iepsx-b.r::after{opacity:1}
+/* 調查頁上方（StepNav.tsx）：數字的說明、紅點的說明 */
+.iepwhy{font-size:.875rem;color:var(--mute)}
+.iepwhy summary{display:inline-flex;align-items:center;min-height:2rem;color:var(--blue);cursor:pointer}
+.iepwhy[open]{flex-basis:100%}
+.iepwhy ul{margin:2px 0 0;padding-left:1.2em;list-style:disc}
+.ieptabs-h{margin:4px 0 0;font-size:.875rem;color:var(--mute)}
+/* 依學生月曆（Match.tsx）：手機才用的一個字＋對照、點格子的詳細、改回覆的按鈕（有字、至少 44px） */
+table.iepcal td button .wv .tg{display:none}
+.ieptags{display:none}
+.iepsheet{margin-top:.5rem}
+.ansbs{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+button.ansb[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink);font-weight:700}
+button.ansb:disabled{opacity:.5;cursor:not-allowed}
+/* 依課表：手機上一天一塊（桌機是一週一張表） */
+.iepwkd{display:none}
+/* 依人的大表（PplAnswers.tsx）：表格自己捲，名字欄、表頭固定 */
+.iepppl-x .iepsx-in{max-height:70vh;overflow:auto}
+table.iepppl{border-collapse:separate;border-spacing:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+table.iepppl th,table.iepppl td{border-top:0;border-left:0}
+table.iepppl thead th{position:sticky;top:0;z-index:2}
+table.iepppl td.nm{position:sticky;left:0;z-index:1;background:var(--card);min-width:12rem}
+table.iepppl thead th:first-child{left:0;z-index:3}
+/* 依人一次一位（RoundPage 的 PersonEntry 加 class iepstick）：左右滑的時候日期那欄固定 */
+table.iepstick tbody th,table.iepstick thead th:first-child{position:sticky;left:0;z-index:1}
+/* 排定（RoundPage 的 table.iepplan）：桌機照舊是表格 */
+table.iepplan td.pin label{display:inline-flex;align-items:center;gap:8px;min-height:2.5rem}
+@media (max-width:639px){
+  /* 下一步：字和箭頭同一行，按鈕自己一行 */
+  .iepnext:is(.todo,.wait,.done){padding:10px 12px}
+  .iepnext:is(.todo,.wait,.done) p{flex:1 1 0;min-width:0}
+  .iepnext .go{flex-basis:100%}
+  /* ①～⑤ 一排五格都看得到：圓圈數字＋兩個字 */
+  .ieptabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .ieptabs button{position:relative;flex-direction:column;justify-content:center;gap:2px;min-height:3.5rem;padding:4px 2px;border-radius:14px;line-height:1.2}
+  .ieptabs button .no{font-size:1.0625rem;line-height:1}
+  .ieptabs button .nm,.ieptabs button small{display:none}
+  .ieptabs button .sh{display:block}
+  .ieptabs button i.nextdot{position:absolute;top:6px;right:6px;margin:0}
+  /* 字小的地方：手機至少 14px */
+  .nx-shell .ieplegend{font-size:.875rem}
+  .nx-shell table.iepans th,.nx-shell table.iepans td{font-size:.875rem}
+  .nx-shell table.iepans:not(.iepme) td button.c{width:2.75rem;height:2.5rem}
+  table.iepwk th,table.iepwk td{font-size:.875rem}
+  /* 依學生月曆：一格一個字＋記號，5 節左右放得下；時間藏起來，日期和星期分兩行 */
+  .ieptags{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0 0 6px;font-size:.875rem;color:var(--ink2)}
+  .ieptags b{color:var(--ink)}
+  table.iepcal{border-spacing:2px}
+  table.iepcal th{font-size:.875rem;padding:1px 2px}
+  table.iepcal thead th small{display:none}
+  table.iepcal tbody th small{display:block;font-size:.8125rem}
+  table.iepcal td.off{min-width:2.75rem}
+  table.iepcal td button{width:auto;min-width:2.75rem;min-height:2.75rem;padding:3px 4px;font-size:.875rem}
+  table.iepcal td button .wv{justify-content:center;gap:2px}
+  table.iepcal td button .wv .nm{display:none}
+  table.iepcal td button .wv .tg{display:inline}
+  table.iepcal td button .wv i{font-size:.875rem}
+  /* 點格子的詳細：從畫面下方（底部分頁列上面）升起，「排在這個時間」「關閉」在最上面 */
+  .iepsheet{position:fixed;left:0;right:0;bottom:calc(3.5rem + 1px + env(safe-area-inset-bottom));z-index:15;margin:0;max-height:min(60dvh,calc(100dvh - 9rem));overflow-y:auto;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding-top:0}
+  .iepsheet .hd{position:sticky;top:0;z-index:1;margin-bottom:4px;padding:12px 0 8px;background:inherit}
+  .iepcalw.sheet{padding-bottom:62dvh}
+  .ansbs{flex-basis:100%;margin-left:0}
+  .ansbs .ansb{flex:1 1 0;padding:0 .25rem}
+  /* 依課表：一天一塊，節次往下排 */
+  .iepwk-t{display:none}
+  .iepwkd{display:flex;flex-direction:column;gap:10px}
+  .iepwkd section{padding:8px 10px;border:1px solid var(--line);border-radius:12px}
+  .iepwkd h5{margin:0 0 4px;font-size:1rem;font-weight:700}
+  .iepwkd ul{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+  .iepwkd li{display:flex;align-items:flex-start;gap:8px;padding-top:4px;border-top:1px solid var(--line)}
+  .iepwkd li:first-child{border-top:0}
+  .iepwkd .p{flex:none;width:4.5rem;padding-top:.5rem;color:var(--ink2);font-size:.875rem;font-weight:600}
+  .iepwkd .p small{display:block;color:var(--mute);font-size:.8125rem;font-weight:normal}
+  .iepwkd .cs{display:flex;flex:1;flex-wrap:wrap;min-width:0}
+  /* 依人的大表：名字欄窄一點（「其餘都可」排到名字下面），右邊才看得到格子 */
+  table.iepppl td.nm{min-width:0;width:7.5rem;white-space:normal}
+  /* 排定：一位學生一張卡（學生、回覆；時間整行；地點＋固定；情形） */
+  table.iepplan,table.iepplan tbody{display:block;width:100%}
+  table.iepplan thead{display:none}
+  table.iepplan tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 10px;padding:12px 2px}
+  table.iepplan tr.g{display:block;padding:14px 2px 4px}
+  table.iepplan td{display:block;min-width:0;padding:0;white-space:normal}
+  table.iepplan td.stu{grid-column:1/-1;font-size:1rem;font-weight:700}
+  table.iepplan td.rep,table.iepplan td.tm,table.iepplan td.why{grid-column:1/-1}
+  table.iepplan td select{width:100%;max-width:100%}
+  table.iepplan td[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;color:var(--mute);font-size:.8125rem}
+}

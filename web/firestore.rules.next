@@ -289,14 +289,19 @@ service cloud.firestore {
     function invShape(iid) {
       return incoming().keys().hasAll(['roundId', 'teacherId', 'readers', 'keys'])
         && incoming().keys().hasOnly(['roundId', 'teacherId', 'readers', 'name', 'round', 'kind', 'host', 'd1', 'd2', 'due',
-               'keys', 'ps', 'busy', 'stu', 'meets', 'kat'].concat(INV_ANS()).concat(META()))
+               'keys', 'ps', 'busy', 'stu', 'meets', 'kat', 'done'].concat(INV_ANS()).concat(META()))
         && str(incoming().roundId, 60) && str(incoming().teacherId, 60) && iid == incoming().roundId + '_' + incoming().teacherId
         && incoming().readers is list && incoming().readers.size() <= 200
         && incoming()['keys'] is list && incoming()['keys'].size() <= 400
         && optStr('name', 100) && optStr('round', 100) && optStr('kind', 40) && optStr('host', 60)
         && optStr('d1', 20) && optStr('d2', 20) && optStr('due', 20)
         && optList('ps', 30) && optMap('busy', 400) && optMap('kat', 400) && optList('stu', 80) && optList('meets', 80)
-        && optList('free', 400) && optList('seen', 400) && optStr('note', 300) && (!('ansAt' in incoming()) || incoming().ansAt is number);
+        && optList('free', 400) && optList('seen', 400) && optStr('note', 300) && (!('ansAt' in incoming()) || incoming().ansAt is number)
+        && optStr('done', 10);
+    }
+    // 連結的鑰匙備份（iep/{調查}/keys/main）：{json}，2026-12 板橋：老師自己開的調查換電腦也拿得到連結
+    function keysShape() {
+      return incoming().keys().hasOnly(['json'].concat(META())) && str(incoming().json, 200000);
     }
     // 只給管理者／編輯的雜項文件：versions、lockLog、staff、exam/{eid}/private
     function blobShape() {
@@ -431,6 +436,16 @@ service cloud.firestore {
             allow read: if isStaff(sid)
               || (isTeacher(sid) && myTid() in get(/databases/$(database)/documents/schools/$(sid)/terms/$(tid)/iep/$(roundId)).data.readers);
             allow write: if false;
+          }
+          // 連結的鑰匙（只有一份 main）：管理者／編輯＋這份調查單的 readers（他們本來就能改調查單、讀回覆）
+          match /keys/{k} {
+            function keyOk() {
+              return k == 'main' && (isStaff(sid)
+                || (isTeacher(sid) && myTid() in get(/databases/$(database)/documents/schools/$(sid)/terms/$(tid)/iep/$(roundId)).data.readers));
+            }
+            allow read, delete: if keyOk();
+            allow create: if keyOk() && revCreate() && keysShape();
+            allow update: if keyOk() && revUpdate() && keysShape();
           }
         }
 

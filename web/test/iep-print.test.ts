@@ -138,21 +138,25 @@ describe("開會通知（安排總表、每人一張和舊版一模一樣；小�
     });
 });
 
-describe("紙本時段表和舊版一模一樣", () => {
+describe("紙本時段表：除了說明那一段，和舊版一模一樣", () => {
   const env = setup();
   const host = IEP.hostLabel(env.D, env.R);
+  // 2026-12 板橋：說明改成「只打 ╳、空白＝可以」（和「其餘都可」同一個規則），其他照舊
+  const howTo = /<p>下列學生的會議需要您參與。.*?<\/p>/g;
   for (const priv of ["full", "cls", "mask"] as const)
     it(priv, () => {
       const old = outArea(oldRender(env, { pr: "paper", priv }));
       const now = IEP.webPeople(env.D, env.R)
         .map((o) => paperHtml(env.D, env.R, o, { priv, host }))
         .join("");
-      expect(now).not.toContain("有課");
-      same(now, old);
+      expect(now).toContain("沒打 ╳ 的格子都當作可以");
+      expect(now).toContain("請於 " + IEP.fmtDate(env.R.due) + " 前交回");
+      expect(now).not.toContain("「○」");
+      same(now.replace(howTo, "<p>說明</p>"), old.replace(howTo, "<p>說明</p>"));
     });
 });
 
-describe("QR 小單和舊版一模一樣（全寬，一張 3／4／6 份）", () => {
+describe("QR 小單：老師的每一份和舊版一樣（全寬，一張 3／4／6 份），另外教怎麼掃；家長不印", () => {
   const env = setup();
   const host = IEP.hostLabel(env.D, env.R);
   const url = (pk: string) => {
@@ -170,6 +174,15 @@ describe("QR 小單和舊版一模一樣（全寬，一張 3／4／6 份）", ()
         const old = outArea(oldRender(env, { pr: "qr", per, priv }));
         const now = qrSlipsHtml(env.D, env.R, IEP.webPeople(env.D, env.R), url, { per, priv, host });
         expect(now).toContain('class="pg iepcut n' + per + '"');
-        same(now, old);
+        // 2026-12 板橋：家長有自己的家長通知單，QR 小單不印家長；每份多一行「怎麼掃」、網址前面加說明
+        const slips = (h: string) => h.match(/<div class="slip qs">.*?<span class="cut" aria-hidden="true">✂<\/span><\/div>/g) || [];
+        const a = slips(now);
+        const b = slips(old).filter((s) => !s.includes("陳媽媽"));
+        expect(a.length).toBe(b.length);
+        expect(now).not.toContain("陳媽媽");
+        expect(now).toContain("對準左邊方塊");
+        expect(now).toContain("掃不到時，在瀏覽器輸入：");
+        expect((now.match(/class="pg iepcut/g) || []).length).toBe(Math.ceil(a.length / per));
+        same(a.map((s) => s.replace(/<p class="hw">.*?<\/p>/, "").replace("掃不到時，在瀏覽器輸入：", "")).join(""), b.join(""));
       });
 });

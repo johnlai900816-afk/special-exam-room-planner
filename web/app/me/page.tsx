@@ -114,7 +114,11 @@ function Today() {
           <ul className="flex flex-col gap-2">
             {up.map((u) => (
               <li key={u.key}>
-                <Link href="/me/iep/?tab=inv" className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-line bg-card px-4 py-2.5 hover:bg-hover">
+                <Link
+                  // 點了到那一場：我開的到調查（直接開會到那一場），別人開的到填空堂的那一張（2026-12 板橋）
+                  href={"/me/iep/?tab=" + (u.own ? (u.quick ? "quick" : "survey") : "inv") + "&r=" + encodeURIComponent(u.rid)}
+                  className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-line bg-card px-4 py-2.5 hover:bg-hover"
+                >
                   <span className="min-w-0 flex-1">
                     {u.label} {u.time}　{u.stu}
                     {u.room ? "・" + u.room : ""}
