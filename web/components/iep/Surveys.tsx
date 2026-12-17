@@ -78,7 +78,7 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
     merging.current = true;
     // 排隊、被搶先會自己用新資料重做（不跳「被別人更新」給沒做事的人）
     (async () => {
-      for (const R of todo) await io.edit(R.id, (d, r) => (mergeInvites(d, r, inv) > 0 ? undefined : false));
+      for (const R of todo) await io.edit(R.id, (d, r) => (mergeInvites(d, r, inv) > 0 ? undefined : false), { quiet: true });
     })().finally(() => (merging.current = false));
   }, [x.data, x.tid, io]);
 

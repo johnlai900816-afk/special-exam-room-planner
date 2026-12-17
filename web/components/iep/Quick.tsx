@@ -136,6 +136,7 @@ function QuickCheck({ D, R }: { D: RcData; R: Round }) {
             建議時段
           </Button>
         )}
+        {probs.length > 0 && <span className="text-sm text-mute">（找兩週內必要的人都有空、地點沒被用的時段）</span>}
       </Problems>
       {opts && (
         <div className="rounded-2xl border border-line2 bg-card p-3">

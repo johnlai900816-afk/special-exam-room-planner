@@ -232,7 +232,53 @@ function InvCard({ v, focus, onDirty }: { v: IepInviteDoc; focus: boolean; onDir
                     {allOn ? "全部清掉" : "全部都有空"}
                   </Button>
                 </div>
-                <div className="overflow-x-auto">
+                {/* 手機：一天一張卡、一節一顆大按鈕（2026-12 板橋：表格要左右滑，滑過去就不知道是哪一天；和公開填寫頁一樣的排法） */}
+                <div className="flex flex-col gap-3 md:hidden">
+                  {dates.map((d) => {
+                    const day = v.ps.map((p) => d + "|" + p.id).filter((k) => keys.has(k));
+                    if (!day.length) return null;
+                    const dayOn = day.every((k) => free.has(k));
+                    return (
+                      <section key={d} className="rounded-xl border border-line p-3">
+                        <div className="mb-2 flex items-center gap-2">
+                          <b className="text-[16px]">{IEP.fmtDate(d)}</b>
+                          <span className="grow" />
+                          <Button size="sm" disabled={ro} onClick={() => setMany(day, !dayOn)}>
+                            {dayOn ? "整天清掉" : "整天有空"}
+                          </Button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {v.ps
+                            .filter((p) => keys.has(d + "|" + p.id))
+                            .map((p) => {
+                              const k = d + "|" + p.id;
+                              const on = free.has(k);
+                              const nw = more > 0 && !seen.has(k);
+                              return (
+                                <button
+                                  key={k}
+                                  type="button"
+                                  aria-pressed={on}
+                                  disabled={ro}
+                                  onClick={() => setMany([k], !on)}
+                                  className={cx(
+                                    "min-h-14 rounded-lg border-2 px-2 py-1 text-left text-[15px] leading-tight disabled:opacity-60",
+                                    on ? "border-ok bg-ok-l text-ok" : nw ? "border-dashed border-[#c2410c]" : "border-line2 bg-card",
+                                  )}
+                                >
+                                  <b>{on ? "○ " : ""}{p.n}</b>
+                                  {nw && !on ? <b className="ml-1 text-[#c2410c]">新</b> : null}
+                                  {p.t ? <small className="block text-[12px] opacity-80">{p.t}</small> : null}
+                                  <small className="block text-[12px]">{on ? "有空" : "不能來（點一下改成有空）"}</small>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+                <div className="hidden overflow-x-auto md:block">
                   <table className="iepans iepme">
                     <thead>
                       <tr>

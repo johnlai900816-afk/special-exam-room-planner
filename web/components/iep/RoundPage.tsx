@@ -1072,7 +1072,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       .edit(R.id, async (d, r) => {
         n = await pull(x.scope, d, r);
         if (!n) return false;
-      })
+      }, { quiet: true })
       .then((ok) => ok && n > 0 && toast("收到 " + n + " 份新的回覆"))
       .catch(() => {});
   });

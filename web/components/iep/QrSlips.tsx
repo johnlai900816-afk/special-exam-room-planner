@@ -1,53 +1,35 @@
 "use client";
-/* IEP 調查的 QR：畫 QR（和舊版相同的 qrcodejs 1.0.0，cdnjs，SRI 檢查）。
+/* IEP 調查的 QR：畫 QR（qrcode 套件，打包在 app 裡，不用連外網）。
    QR 小單的 HTML 在 lib/nx/iepPrint.ts（qrSlipsHtml，和舊版 slipQR 一模一樣：全寬、一張 A4 裁 3／4／6 份），
    樣式是 repo 根目錄的 iep.css。 */
 import { useEffect, useRef } from "react";
 
-const QR_SRC = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
-const QR_SRI = "sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU";
-
-type QRCtor = new (el: HTMLElement, o: { text: string; width: number; height: number; correctLevel: number }) => unknown;
-declare global {
-  interface Window {
-    QRCode?: QRCtor & { CorrectLevel: { M: number } };
-  }
-}
-let loading: Promise<void> | null = null;
-function loadQr(): Promise<void> {
-  if (window.QRCode) return Promise.resolve();
-  if (!loading)
-    loading = new Promise((ok, no) => {
-      const s = document.createElement("script");
-      s.src = QR_SRC;
-      s.integrity = QR_SRI;
-      s.crossOrigin = "anonymous";
-      s.referrerPolicy = "no-referrer";
-      s.onload = () => ok();
-      s.onerror = () => {
-        loading = null;
-        no(new Error("QR Code 載入失敗"));
-      };
-      document.head.appendChild(s);
-    });
-  return loading;
-}
+// 2026-12 板橋：QR 改用打包進 app 的 qrcode（npm），不再從 cdnjs 載入：學校網路擋外站或不穩時也畫得出來。
+// 畫成 <img>（和舊版 qrcodejs 一樣），iep.css 的 .iepqr img 樣式照用；容錯 M、不留白邊（和舊版一樣）
+let lib: Promise<typeof import("qrcode")> | null = null;
+const loadQr = () => (lib ||= import("qrcode").catch((e) => ((lib = null), Promise.reject(e))));
 
 /** QR 畫不出來時，預覽區上面要顯示的話（2026-12 板橋：以前照樣叫出列印，印了一疊沒有 QR 的單子） */
 export const QR_FAIL = "QR Code 沒有畫出來，先不要印：請重新整理或換個網路再試";
 
 /** 把容器裡所有 .iepqr[data-t] 畫成 QR（畫完才 resolve，列印前要等）。學生卡用 {sel:'.qr[data-t]', size:96}（和舊版一樣）。
-   回傳 true＝都畫好了（或沒有要畫的）；false＝畫不出來（網路、cdnjs 載入失敗），不要叫出列印 */
+   回傳 true＝都畫好了（或沒有要畫的）；false＝畫不出來（例如連結太長），不要叫出列印 */
 export function drawQr(root: HTMLElement | null, opt: { sel?: string; size?: number } = {}): Promise<boolean> {
   const size = opt.size || 256;
   const els = [...(root?.querySelectorAll<HTMLElement>(opt.sel || ".iepqr[data-t]") || [])];
   if (!els.length) return Promise.resolve(true);
   return loadQr()
-    .then(() => {
-      els.forEach((el) => {
-        el.innerHTML = "";
-        new window.QRCode!(el, { text: el.dataset.t || "", width: size, height: size, correctLevel: window.QRCode!.CorrectLevel.M });
-      });
+    .then(async (Q) => {
+      const toUrl = ((Q as unknown as { default?: typeof Q }).default || Q).toDataURL;
+      for (const el of els) {
+        const url = await toUrl(el.dataset.t || "", { width: size, margin: 0, errorCorrectionLevel: "M" });
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = "QR Code";
+        img.width = size;
+        img.height = size;
+        el.replaceChildren(img);
+      }
       return true;
     })
     .catch(() => {

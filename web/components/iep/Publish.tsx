@@ -328,6 +328,7 @@ export function Publish({ D, R, ro, onEdit, per, setPer, priv, setPriv, only, se
                 <Button tone={stale ? "primary" : undefined} disabled={busyBtn || miss.length > 0 || over.length > 0} onClick={doPublish} title="改了學生、日期或節次之後按這裡，大家打開連結看到的才會是新的；連結和 QR 不會變">
                   更新線上表單
                 </Button>
+                <small className="basis-full text-sm text-mute">「更新線上表單」：改了學生、日期、節次或期限之後按，大家打開連結看到的才會是新的；連結和 QR 不會變。</small>
                 <Button
                   tone="danger"
                   disabled={busyBtn}

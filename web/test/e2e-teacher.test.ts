@@ -113,11 +113,14 @@ describe("兩位老師各自登入", () => {
     await expect(getDoc(doc(db, T + "/students/s1"))).rejects.toMatchObject({ code: "permission-denied" });
   });
   it("點名：林老師點自己的課可以；王老師不能點林老師的課", async () => {
+    // 用今天的日期：load() 只讀最近 14 天的點名（寫死 11/30 過了兩週就讀不到）
+    const dt = new Date();
+    const day = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
     const r1 = await signIn("r1b@school.test", { sid: "s1", role: "teacher", tid: "r1" });
-    await r1.repo.mark("2026-11-30", "g1", "1", "s1", { st: "in", tin: "08:21" });
+    await r1.repo.mark(day, "g1", "1", "s1", { st: "in", tin: "08:21" });
     const L = await r1.repo.load();
-    expect(L.records.attendance["2026-11-30_g1@1"].marks.s1.st).toBe("in");
+    expect(L.records.attendance[day + "_g1@1"].marks.s1.st).toBe("in");
     const r2 = await signIn("r2b@school.test", { sid: "s1", role: "teacher", tid: "r2" });
-    await expect(r2.repo.mark("2026-11-30", "g1", "1", "s2", { st: "in" })).rejects.toThrow();
+    await expect(r2.repo.mark(day, "g1", "1", "s2", { st: "in" })).rejects.toThrow();
   });
 });

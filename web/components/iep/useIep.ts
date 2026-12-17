@@ -181,8 +181,11 @@ export function useIep() {
 
   /** 改一份調查單：用一份新的 D（不動畫面上的那份），改完存檔 */
   const edit = useCallback(
-    (rid: string, fn: (D: RcData, R: Round) => void | false | Promise<void | false>): Promise<boolean> => {
+    (rid: string, fn: (D: RcData, R: Round) => void | false | Promise<void | false>, opt?: { quiet?: boolean }): Promise<boolean> => {
+      // quiet：使用者沒有按任何東西的背景合併（讀回線上回覆、填空堂）：失敗不跳訊息、不算「沒有存到」，下次打開會再做
+      const quiet = !!opt?.quiet;
       if (ro) {
+        if (quiet) return Promise.resolve(false);
         toast(roText(legacy));
         return Promise.resolve(false);
       }
@@ -214,6 +217,7 @@ export function useIep() {
               await sleep(300 * (i + 1));
               continue;
             }
+            if (quiet) return false;
             toast(failText(e));
             setSave((st) => ({ ...st, failed: st.failed + 1, why: failText(e) }));
             return false;
@@ -229,7 +233,7 @@ export function useIep() {
                 await sleep(300 * (j + 1));
                 continue;
               }
-              toast("調查單已存好，但填空堂沒有更新成功：" + failText(e));
+              if (!quiet) toast("調查單已存好，但填空堂沒有更新成功：" + failText(e));
               return true;
             }
           }
@@ -245,6 +249,11 @@ export function useIep() {
           setSave((st) => ({ ...st, pending: Math.max(0, st.pending - 1), ...(ok ? { at: Date.now(), failed: 0, why: "" } : {}) }));
         }
       };
+      if (quiet) {
+        const q = queue.current.then(run, run);
+        queue.current = q.catch(() => {});
+        return q;
+      }
       setSave((st) => ({ ...st, pending: st.pending + 1 }));
       const p = queue.current.then(track, track);
       queue.current = p.catch(() => {});

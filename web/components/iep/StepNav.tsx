@@ -74,7 +74,7 @@ export function StepNav({
             已填 <b>{stat.done}</b>/{stat.people} 人 <Bar n={stat.done} d={stat.people} cls="bg-ok" />
           </span>
           <span>
-            填齊<span className="hidden sm:inline">的學生</span> <b>{stat.ready}</b>/{stat.meets} 位 <Bar n={stat.ready} d={stat.meets} cls="bg-warn" />
+            都填好<span className="hidden sm:inline">的學生</span> <b>{stat.ready}</b>/{stat.meets} 位 <Bar n={stat.ready} d={stat.meets} cls="bg-warn" />
           </span>
           <span>
             排好<span className="hidden sm:inline">時間</span> <b>{stat.fixed}</b>/{stat.meets} 位 <Bar n={stat.fixed} d={stat.meets} cls="bg-ink" />
@@ -84,7 +84,7 @@ export function StepNav({
           <summary>這些數字是什麼？</summary>
           <ul>
             <li>已填：老師、家長填好的人數（線上填的、紙本登錄好的都算）。</li>
-            <li>填齊：這位學生的必要出席者都填好了，可以排時間。</li>
+            <li>都填好：這位學生的必要出席者都填好了，可以排時間。</li>
             <li>排好：已經排定開會時間的學生。</li>
           </ul>
         </details>
