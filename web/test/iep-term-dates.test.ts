@@ -12,6 +12,7 @@ vi.mock("@/lib/iep", async () => await import("../lib/iep"));
 vi.mock("@/components/Toast", () => ({ toast: () => undefined }));
 vi.mock("@/components/ui", () => ({}));
 vi.mock("../components/iep/useIep", () => ({}));
+vi.mock("../components/iep/ExtraSlots", () => ({ ExtraSlots: () => null }));
 
 const withDates = (D: RcData, dates: string) => ({ ...D, settings: { ...(D.settings || {}), dates } }) as RcData;
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 9);

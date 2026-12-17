@@ -42,7 +42,7 @@ export function axisOf(D: RcData, R: Round): Axis {
   const ps = [...new Set(keys.map((k) => k.split("|")[1]))]
     .map((p) => {
       const f = IEP.slotInfo(D, (dates[0] || "2000-01-03") + "|" + p);
-      return { p, st: f.st, name: f.custom ? "午休" : f.name, time: f.time };
+      return { p, st: f.ord, name: IEP.slotName(f), time: f.time };
     })
     .sort((a, b) => a.st.localeCompare(b.st))
     .map(({ p, name, time }) => ({ p, name, time }));

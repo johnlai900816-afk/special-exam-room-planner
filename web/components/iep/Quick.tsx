@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/Toast";
 import { Button, Card, Input, Note, Select, SectionTitle } from "@/components/ui";
 import { IEP, type Round } from "@/lib/iep";
+import { normTime } from "@/lib/nx/iepTime";
 import { blankSlipsHtml, hasParents, noticesHtml, type PrintOpt } from "@/lib/nx/iepPrint";
 import { dayIssue } from "@/lib/nx/iepSync";
 import { ymd } from "@/lib/nx/today";
@@ -21,9 +22,10 @@ import { useIep, useIepSource } from "./useIep";
 /* ───── 日期、時間的小工具 ───── */
 /** 表單上的時間 → 節次 id 或自訂時間（15:10-16:00）；不對回傳原因 */
 function timeOf(p: string, pt: string): { p: string; err: string } {
-  const v = p === "*" ? pt.trim().replace(/[~～－—]/g, "-") : p;
+  // 全形冒號、空白、各種橫線都接受（2026-12-17：15：10-16：00 存不進去）
+  const v = p === "*" ? normTime(pt) : p;
+  if (p === "*" && !v) return { p: "", err: pt.trim() ? "時間寫成 15:10-16:00" : "請打時間" };
   if (!v) return { p: "", err: "請選時間" };
-  if (p === "*" && !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(v)) return { p: "", err: "時間寫成 15:10-16:00" };
   return { p: v, err: "" };
 }
 /** 不是上課日：問一次要不要照開（要換日期按取消） */

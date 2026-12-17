@@ -9,13 +9,15 @@ function core(){if(typeof CORE!=='undefined')return CORE;return require('./core.
 const DAYW='日一二三四五六';
 const ROLES=['個管','導師','資源班','任課','家長','行政','專業'];
 // 預設哪些身分是「必要出席」：開會一定要有的人沒來就不能開，所以排時間時一定要全到
-const DEF_REQ={個管:1,導師:1,資源班:1,任課:0,家長:1,行政:0,專業:0};
+const DEF_REQ={個管:1,導師:1,資源班:0,任課:0,家長:1,行政:0,專業:0};
 // 回覆的分數：可＝1、不確定＝0.5、沒回也沒查到有課＝0.3（多半可以，但沒把握）
 const W={y:1,m:.5,'':.3,n:0};
 const ANS={y:'可',n:'不可',m:'不確定'};
 
 function uid(p){return (p||'x')+Date.now().toString(36).slice(-4)+Math.random().toString(36).slice(2,6);}
 const pad=s=>{const m=String(s||'').trim().match(/^(\d{1,2}):(\d{2})$/);return m?m[1].padStart(2,'0')+':'+m[2]:'';};
+// 排順序用的時間：沒填開始時間的節次（板橋的午休 start:""）排在前一節後面，不要跑到第 1 節前面
+function pOrd(D,i){const ps=D.periods||[];for(let j=i;j>=0;j--){const t=pad(ps[j].start)||(j<i?pad(ps[j].end):'');if(t)return j===i?t:t+'+';}return '';}
 
 /* ───── 資料 ───── */
 function normRound(R){
@@ -96,7 +98,7 @@ function rederive(D,R,m){const old=new Map(m.p.map(x=>[x[0],x])),p=derive(D,m.s)
 
 /* 參與者：[pk, 身分, 必要(1/0), 手動加入(1), 改過必要(1)] */
 function addPerson(D,R,m,k,role,req){if(!k)return null;const o=m.p.find(x=>x[0]===k);
-  if(o){if(!o[1].split('、').includes(role))o[1]+='、'+role;return o;}
+  if(o){if(!o[1].split('、').includes(role))o[1]+='、'+role;if(req&&!o[2]){o[2]=1;while(o.length<4)o.push(0);o[4]=1;}return o;}
   m.no=m.no.filter(x=>x!==k);const e=[k,role,req?1:0,1];m.p.push(e);return e;}
 function addOther(D,R,m,name,role,req){const id=uid('x');R.ppl[id]={n:String(name||'').trim(),r:role||'家長',s:m.s};return addPerson(D,R,m,'x:'+id,role||'家長',req);}
 function removePerson(R,m,k){m.p=m.p.filter(x=>x[0]!==k);if(k[0]!=='x'){if(!m.no.includes(k))m.no.push(k);}
@@ -124,14 +126,16 @@ function keysOf(R){const h=twHol();return R.slots.filter(x=>!h.has(String(x[0]))
 function parseDate(s){const m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;}
 function fmtDate(s){const d=parseDate(s);return d?(d.getMonth()+1)+'/'+d.getDate()+'（'+DAYW[d.getDay()]+'）':String(s||'');}
 // 印出來的時段順序（2026-12 板橋）：先比日期、再比開始時間；直接比代號字串，午休 12:30 會排到第 1、2 節中間、早自習排到第 7 節後面
-function cmpKey(D,a,b){const x=slotInfo(D,String(a||'')),y=slotInfo(D,String(b||''));return x.date.localeCompare(y.date)||x.st.localeCompare(y.st)||String(a).localeCompare(String(b));}
+function cmpKey(D,a,b){const x=slotInfo(D,String(a||'')),y=slotInfo(D,String(b||''));return x.date.localeCompare(y.date)||x.ord.localeCompare(y.ord)||String(a).localeCompare(String(b));}
 function slotInfo(D,k){const [date,p]=splitKey(k),d=parseDate(date),wd=d?d.getDay():-1,w=wd>=1&&wd<=5?wd-1:-1;
-  let st='',en='',name='',pis=[];const tm=String(p).match(/^(\d{1,2}:\d{2})\s*[-~～－]\s*(\d{1,2}:\d{2})$/);
-  if(tm){st=pad(tm[1]);en=pad(tm[2]);name=st+'–'+en;}
-  else{const i=D.periods.findIndex(x=>x.id===p);if(i>=0){st=pad(D.periods[i].start);en=pad(D.periods[i].end);name=D.periods[i].name;pis=[i];}else name=p;}
+  let st='',en='',name='',pis=[],ord='';const tm=String(p).match(/^(\d{1,2}:\d{2})\s*[-~～－]\s*(\d{1,2}:\d{2})$/);
+  if(tm){st=pad(tm[1]);en=pad(tm[2]);name=st+'–'+en;ord=st;}
+  else{const i=D.periods.findIndex(x=>x.id===p);if(i>=0){st=pad(D.periods[i].start);en=pad(D.periods[i].end);name=D.periods[i].name;pis=[i];ord=pOrd(D,i);}else name=p;}
   // 自訂時間：和哪幾節重疊，就看那幾節有沒有課
   if(tm)D.periods.forEach((x,i)=>{const a=pad(x.start),b=pad(x.end);if(a&&b&&a<en&&st<b)pis.push(i);});
-  return {k,date,p,w,st,en,name,pis,custom:!!tm,label:fmtDate(date)+name,time:st&&en?st+'–'+en:''};}
+  return {k,date,p,w,st,en,name,pis,ord,custom:!!tm,label:fmtDate(date)+name,time:st&&en?st+'–'+en:''};}
+// 欄位標題：中午的自訂時段叫「午休」，其他自訂時段（例：放學後 16:00–16:50）直接寫時間
+function slotName(f){return f.custom?(f.st>='11:30'&&f.en<='13:30'?'午休':f.name):f.name;}
 // 日期區間 × 星期幾 → 日期清單（例：12/1～12/12 的週二、週四）
 function dateRange(from,to,wds){const a=parseDate(from),b=parseDate(to),out=[];if(!a||!b)return out;
   for(let d=new Date(a);d<=b&&out.length<120;d.setDate(d.getDate()+1)){if(wds&&wds.length&&!wds.includes(d.getDay()))continue;
@@ -206,7 +210,7 @@ const TW_HOLIDAYS=['2026-09-25','2026-09-28','2026-10-09','2026-10-26','2026-12-
 const HOL_END='2027-07-31';
 const TM_RE=/^\d{1,2}:\d{2}\s*[-~～－]\s*\d{1,2}:\d{2}$/;
 // 勾的節次照作息順序；自訂時間（例：中午 12:30-13:00）也可以，照時間插進去
-function pidsOf(D,ps){const reg=D.periods.filter(p=>(ps||[]).includes(p.id)).map(p=>({id:p.id,st:pad(p.start)})),cus=(ps||[]).filter(p=>TM_RE.test(String(p))).map(p=>({id:String(p),st:pad(String(p).split(/[-~～－]/)[0].trim())}));
+function pidsOf(D,ps){const reg=D.periods.map((p,i)=>({id:p.id,st:pOrd(D,i)})).filter(p=>(ps||[]).includes(p.id)),cus=(ps||[]).filter(p=>TM_RE.test(String(p))).map(p=>({id:String(p),st:pad(String(p).split(/[-~～－]/)[0].trim())}));
   return reg.concat(cus).sort((a,b)=>a.st.localeCompare(b.st)).map(x=>x.id);}
 function baseKeys(D,d1,d2,ps){const C=core(),hol=C.noClassSet?C.noClassSet(((D.settings||{}).noClass||[]).concat(TW_HOLIDAYS),d1,d2):new Set(),pids=pidsOf(D,ps);
   return dateRange(d1,d2,[1,2,3,4,5]).filter(d=>!hol.has(d)).flatMap(d=>pids.map(p=>key(d,p)));}
@@ -253,7 +257,7 @@ function fillRest(R,k,v,keys,busy,busyV){(keys||keysOf(R)).forEach(sk=>{if(R.ans
 function status(R,busy,k,sk){const a=R.ans[k]&&R.ans[k][sk];if(a)return {v:a,auto:false};
   const b=busy&&busy[k]&&busy[k][sk];if(b)return {v:'n',auto:true,why:b};return {v:'',auto:false};}
 const CYCLE={'':'y',y:'n',n:'m',m:''};
-function cycle(R,busy,k,sk){const a=R.ans[k]&&R.ans[k][sk];record(R,k,sk,CYCLE[a||'']);return (R.ans[k]&&R.ans[k][sk])||'';}
+function cycle(R,busy,k,sk){const a=R.ans[k]&&R.ans[k][sk];if(!a&&busy&&busy[k]&&busy[k][sk]){record(R,k,sk,'n');return 'n';}record(R,k,sk,CYCLE[a||'']);return (R.ans[k]&&R.ans[k][sk])||'';}
 
 /* ───── 每一位老師一張調查單 ─────
    同一位老師被好幾位學生的會議邀請時，合併成一張：列出所有學生，下面一個時段格子 */
@@ -546,7 +550,7 @@ function remindText(D,R,o,url){const n=o.meets.length,first=o.meets[0],more=webM
 
 const IEP={token,tokHash,sha256hex,HASH_RE,TOKEN_RE,setRange,expMs,webPeople,ensureTokens,migrateTok,linkTok,regenTok,clearWeb,pubLimits,pubLimitText,PUB_MAX,shortBusy,publicDoc,applyWeb,stampKeys,pubSig,webMore,webGrid,webInit,progress,remindText,KINDS,stuShow,salute,slipItems,quickMeet,ROLES,DEF_REQ,ANS,W,ensure,round,normRound,newRound,addMeet,delMeet,derive,rederive,addPerson,addOther,removePerson,setReq,subjTeachers,subjOptions,
   tKey,pName,isTeacher,stuOf,stuLabel,key,splitKey,keysOf,slotInfo,fmtDate,dateRange,genSlots,sortSlots,overlap,ctxOf,busyOf,weekBusy,
-  record,fillRest,status,cycle,meetSlots,consolidate,grid,rank,schedule,applyPlan,conflicts,crossConflicts,notices,cmpKey,HOL_END,
+  slotName,record,fillRest,status,cycle,meetSlots,consolidate,grid,rank,schedule,applyPlan,conflicts,crossConflicts,notices,cmpKey,HOL_END,
   hostId,hostLabel,mineStu,ownRounds,canEdit,invited,addMeetAs,newRoundAs,selfAnswer,
   hintLists,subjHint,subjNorm,ttCell,baseKeys,hostsOf,tBusy,pickGrid,suggestPick,buildSlots,AVOID_DEF,PREFER_DEF};
 if(typeof module!=='undefined'&&module.exports)module.exports=IEP;

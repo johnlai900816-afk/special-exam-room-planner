@@ -61,12 +61,13 @@ export function Load() {
             className="size-5"
             checked={cx2}
             disabled={ro("term") || busy}
-            onChange={(e) =>
+            onChange={(e) => {
+              const on = e.target.checked;
               void edit((d) => {
-                if (e.target.checked) d.settings.otCountExtra = true;
+                if (on) d.settings.otCountExtra = true;
                 else delete d.settings.otCountExtra;
-              }, e.target.checked ? "外加課算進超鐘點" : "外加課不算超鐘點")
-            }
+              }, on ? "外加課算進超鐘點" : "外加課不算超鐘點");
+            }}
           />
           外加課算進超鐘點
         </label>

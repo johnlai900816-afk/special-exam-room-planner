@@ -82,7 +82,7 @@ export function matchTtHtml(D: RcData, R: Round, pages: TtPage[], o: { host: str
   const ps = [...new Set(R.slots.map((x) => String(x[1])))]
     .map((p) => {
       const f = IEP.slotInfo(D, (dates[0] || "2000-01-03") + "|" + p);
-      return { p, st: f.st, name: f.custom ? "午休" : f.name, time: f.time };
+      return { p, st: f.ord, name: IEP.slotName(f), time: f.time };
     })
     .sort((a, b) => a.st.localeCompare(b.st));
   // 週：從第一天的星期一到最後一天

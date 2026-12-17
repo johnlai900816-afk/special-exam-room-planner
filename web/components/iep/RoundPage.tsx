@@ -17,6 +17,7 @@ import { nextStep } from "@/lib/nx/iepNext";
 import { CalOverview, StuCards } from "./Match";
 import { blankSlipsHtml, hasParents, noticesHtml, paperHtml, perOf, parentSlipsHtml, printGaps, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
+import { ExtraSlots } from "./ExtraSlots";
 import { LUNCH, SlotGrid, StuPicker, cutLine, dateChecks, md, orderPs } from "./Create";
 import { PeopleEditor } from "./PeopleEditor";
 import { PplTable } from "./PplAnswers";
@@ -294,6 +295,20 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
               午休 12:30–13:00
             </label>
           </div>
+          <ExtraSlots
+            ps={ps}
+            skip={LUNCH}
+            ro={ro}
+            onChange={(n) =>
+              reb((d, rr) => {
+                if (!n.length) {
+                  toast("至少要問一節");
+                  return false;
+                }
+                rr.ps = orderPs(d, n);
+              })
+            }
+          />
         </div>
         <details className="mt-3">
           <summary className="cursor-pointer text-sm text-blue">線上頁與家長</summary>
@@ -659,7 +674,7 @@ function PersonEntry({ D, R, busy, people, ro, ed }: { D: RcData; R: Round; busy
   const dates = [...new Set(inf.map((f) => f.date))].sort();
   const cols: SlotInfo[] = [];
   inf.forEach((f) => void (!cols.some((c) => c.p === f.p) && cols.push(f)));
-  cols.sort((a, b) => (a.st || "").localeCompare(b.st || "") || a.p.localeCompare(b.p));
+  cols.sort((a, b) => (a.ord || "").localeCompare(b.ord || "") || a.p.localeCompare(b.p));
   const next = () => {
     const n = people.slice(i + 1).find((p) => !p.done) || people[i + 1];
     if (n) setWho(n.k);
@@ -702,7 +717,7 @@ function PersonEntry({ D, R, busy, people, ro, ed }: { D: RcData; R: Round; busy
               <th>日期</th>
               {cols.map((c) => (
                 <th key={c.p}>
-                  {c.custom ? "午休" : c.name}
+                  {IEP.slotName(c)}
                   {c.time ? (
                     <>
                       <br />
@@ -723,7 +738,7 @@ function PersonEntry({ D, R, busy, people, ro, ed }: { D: RcData; R: Round; busy
                   const st = IEP.status(R, busy, o.k, k);
                   return (
                     <td key={c.p}>
-                      <button type="button" style={{ width: 48, height: 44 }} className={"c " + (st.auto ? "a" : st.v)} aria-label={IEP.fmtDate(d) + " " + (c.custom ? "午休" : c.name) + "：" + (st.auto ? "有課" : { y: "可以", n: "不行", m: "不確定" }[st.v] || "還沒填")} disabled={ro} onClick={() => ed((_, r) => void IEP.record(r, o.k, k, pen))}>
+                      <button type="button" style={{ width: 48, height: 44 }} className={"c " + (st.auto ? "a" : st.v)} aria-label={IEP.fmtDate(d) + " " + (IEP.slotName(c)) + "：" + (st.auto ? "有課" : { y: "可以", n: "不行", m: "不確定" }[st.v] || "還沒填")} disabled={ro} onClick={() => ed((_, r) => void IEP.record(r, o.k, k, pen))}>
                         {st.auto ? "課" : SYM[st.v] || ""}
                       </button>
                     </td>
@@ -740,6 +755,19 @@ function PersonEntry({ D, R, busy, people, ro, ed }: { D: RcData; R: Round; busy
         </Button>
         <Button disabled={ro} onClick={() => ed((_, r) => IEP.fillRest(r, o.k, "n", null))}>
           其餘都不行（紙本只圈「可以」的人用這個）
+        </Button>
+        {/* 按錯了可以整個重來（2026-12-17：全部都要能改回來） */}
+        <Button
+          disabled={ro}
+          onClick={() => {
+            if (!confirm("把 " + o.name + " 這次登錄的格子全部清掉，重新點？")) return;
+            void ed((_, r) => {
+              if (!r.ans[o.k]) return false;
+              IEP.keysOf(r).forEach((sk) => IEP.record(r, o.k, sk, ""));
+            });
+          }}
+        >
+          這個人全部清掉重來
         </Button>
         {i < people.length - 1 && (
           <Button tone="primary" onClick={next}>
@@ -900,10 +928,8 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                     </small>
                   </td>
                 </tr>,
-                ...g.meets
-                .slice()
-                .sort((a, b) => String(a.at || "~").localeCompare(String(b.at || "~")))
-                .map((m) => {
+                // 固定照班級座號，不照時間排：選完時間整列跳走，接著選地點會改到別人（2026-12-17 板橋）
+                ...g.meets.map((m) => {
                   const rk = IEP.rank(D, R, m, busy);
                   const cur = rk.find((r) => r.k === m.at);
                   const rd = ready.get(m.id);
@@ -947,12 +973,26 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                       <td className="rm px-2 py-2" data-l="地點">
                         <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => {
                           const v = e.target.value;
+                          if (v === NEW_ROOM) {
+                            // 清單裡沒有的地點：直接打，順便加進地點清單（2026-12-17 板橋：教室要能隨時改）
+                            const n = (window.prompt("地點名稱（例：會議室、輔導室）") || "").trim();
+                            if (!n) return;
+                            void ed((_, r) => {
+                              const mm = r.meets.find((y) => y.id === m.id);
+                              if (!mm) return false;
+                              if (!r.rooms.includes(n)) r.rooms.push(n);
+                              mm.room = n;
+                              if (mm.at) mm.pin = 1;
+                            });
+                            return;
+                          }
                           void setM((mm) => void ((mm.room = v), mm.at && (mm.pin = 1)));
                         }}>
                           <option value="">（未定）</option>
                           {rooms.map((r) => (
                             <option key={r}>{r}</option>
                           ))}
+                          <option value={NEW_ROOM}>＋ 其他地點（自己打）…</option>
                         </Select>
                       </td>
                       <td className="pin px-2 py-2">
@@ -984,6 +1024,8 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
     </Card>
   );
 }
+
+const NEW_ROOM = "\u0000new";
 
 /** 開會通知的選項（③ 通知與直接開會共用） */
 export function NoticeOpts({ R, o, setO, per, setPer, cm, children }: { R: Round; o: Omit<PrintOpt, "host" | "per">; setO(v: Omit<PrintOpt, "host" | "per">): void; per: Per; setPer(v: Per): void; cm?: ReactNode; children?: React.ReactNode }) {

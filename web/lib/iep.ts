@@ -71,6 +71,8 @@ export interface SlotInfo {
   en: string;
   name: string;
   pis: number[];
+  /** 排順序用（沒填開始時間的節次排在前一節後面） */
+  ord: string;
   custom: boolean;
   label: string;
   time: string;
@@ -217,6 +219,8 @@ export interface IepApi {
   splitKey(k: string): [string, string];
   keysOf(R: Round): string[];
   slotInfo(D: RcData, k: string): SlotInfo;
+  /** 欄位標題：中午的自訂時段叫「午休」，其他自訂時段寫時間 */
+  slotName(f: SlotInfo): string;
   fmtDate(s: string): string;
   dateRange(from: string, to: string, wds?: number[]): string[];
   setRange(D: RcData, R: Round, d1: string, d2: string, ps: string[]): number;

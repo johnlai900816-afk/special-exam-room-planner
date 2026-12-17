@@ -36,7 +36,7 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
             </tr>
           </thead>
           <tbody>
-            {m.p.map((x, i) => (
+            {m.p.map((x) => (
               <tr key={x[0]} className="border-b border-line">
                 <td className="px-2 py-1.5">
                   {x[0][0] === "x" ? (
@@ -45,6 +45,8 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
                       aria-label="姓名"
                       disabled={ro}
                       defaultValue={IEP.pName(D, R, x[0])}
+                      // 別人改了（或補加身分）要跟著更新，不然點一下又把舊的存回去（2026-12-17）
+                      key={x[0] + "|" + IEP.pName(D, R, x[0])}
                       onBlur={(e) => {
                         // 值先記下來：存檔排隊，輪到時輸入框可能已經變了（2026-12-17）
                         const v = e.target.value.trim();
@@ -65,11 +67,14 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
                     aria-label="身分"
                     disabled={ro}
                     defaultValue={x[1]}
+                    key={x[0] + "|" + x[1]}
                     onBlur={(e) => {
                       const v = e.target.value.trim() || "其他";
                       onM((_, __, mm) => {
-                        if (mm.p[i][1] === v) return false;
-                        mm.p[i][1] = v;
+                        // 用人找，不用第幾列：名單順序可能已經變了
+                        const y = mm.p.find((z) => z[0] === x[0]);
+                        if (!y || y[1] === v) return false;
+                        y[1] = v;
                       });
                     }}
                   />

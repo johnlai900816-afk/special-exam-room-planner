@@ -10,6 +10,7 @@ import { Button, Card, Input, Note, Select, cx } from "@/components/ui";
 import { CORE } from "@/lib/core";
 import { IEP, type PickGrid, type Round } from "@/lib/iep";
 import type { RcData, Student } from "@/lib/types";
+import { ExtraSlots } from "./ExtraSlots";
 import { useIep } from "./useIep";
 
 const ymdOf = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -305,6 +306,8 @@ export function Create({ online, canCancel, onCancel, onCreated }: { online: boo
               午休 12:30–13:00
             </label>
           </div>
+          <span className={F}>其他時段</span>
+          <ExtraSlots ps={N.ps} skip={LUNCH} onChange={(n) => set({ ps: orderPs(D, n), pick: [], force: [] })} />
           <span className={F}>回覆期限</span>
           <Input type="date" aria-label="回覆期限" value={N.due} onChange={(e) => set({ due: e.target.value })} />
         </div>

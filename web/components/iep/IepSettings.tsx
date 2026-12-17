@@ -9,10 +9,11 @@ import { useAdmin } from "@/components/AdminShell";
 import { useApply } from "@/components/admin/useApply";
 import { toast } from "@/components/Toast";
 import { Button, Card, Input, Note, Select, SectionTitle, Textarea } from "@/components/ui";
-import { IEP } from "@/lib/iep";
+import { IEP, type Round } from "@/lib/iep";
 import { diffHeads, parseHeads } from "@/lib/nx/iepHead";
 import { nowOf, parseGrid, srcOf, type IepSrc } from "@/lib/nx/iepNow";
 import { iepLeft } from "@/lib/nx/term";
+import { useIep } from "./useIep";
 import type { RcData } from "@/lib/types";
 
 /** 名冊上找得到這位老師（IEP.tKey 是 t: 開頭）；找不到的導師不會收到填空堂邀請、也不會標他的課 */
@@ -24,11 +25,11 @@ const list = (v: string) => [...new Set(v.split(/[、,，;；\s]+/).map((x) => x
 
 export function IepSettings() {
   const { D, ro } = useAdmin();
-  const { busy, edit } = useApply();
+  const { edit } = useApply();
   const [t, setT] = useState("");
   const [n, setN] = useState("");
   const [r, setR] = useState("");
-  const lock = ro("staff") || busy;
+  const lock = ro("staff");
   // 顯示用：不要改到畫面上那份 D（ensure 會補預設值）
   const view = JSON.parse(JSON.stringify(D)) as RcData;
   const c = IEP.ensure(view).cfg;
@@ -39,7 +40,23 @@ export function IepSettings() {
   const cfg = (fn: (c: ReturnType<typeof IEP.ensure>["cfg"], d: RcData) => unknown, done = "已存檔") => edit((d) => fn(IEP.ensure(d).cfg, d), done);
   // 2026-12 板橋：改出席名單的設定不會改到已經建立的調查，存檔時講清楚（toast 4 秒就消失，改的那張卡片再留一行黃字）
   const left = iepLeft(D).n;
-  const later = "之後新建的調查會用新設定" + (left ? "；進行中的 " + left + " 份調查要到調查裡按『全部照名冊重新帶入』" : "");
+  const later = "之後新建的調查會用新設定" + (left ? "；進行中的 " + left + " 份調查可以按下面的按鈕一次套用" : "");
+  const io = useIep();
+  const [applying, setApplying] = useState(false);
+  // 2026-12-17：改完設定，一個按鈕套用到所有進行中的調查（不用一份一份進去按「全部照名冊重新帶入」）
+  const applyAll = async () => {
+    const today = ymd(new Date());
+    const rs = (((D as { iep?: { rounds?: Round[] } }).iep?.rounds || []) as Round[]).filter((r) =>
+      (r.meets || []).some((m) => !m.at || String(m.at).slice(0, 10) >= today),
+    );
+    if (!rs.length || !confirm("把新設定套用到進行中的 " + rs.length + " 份調查？\n\n會照名冊重新帶入出席名單；手動加的家長、專業人員和改過的必要／邀請會保留。")) return;
+    setApplying(true);
+    let ok = 0;
+    for (const r of rs) if (await io.edit(r.id, (d, rr) => void rr.meets.forEach((m) => IEP.rederive(d, rr, m)), { quiet: true })) ok++;
+    setApplying(false);
+    toast("已套用到 " + ok + " 份調查" + (ok < rs.length ? "（" + (rs.length - ok) + " 份沒有變或沒存到）" : "") + "；已經發連結的，到該調查「② 發布」按「更新線上表單」");
+    setHint("");
+  };
   const [hint, setHint] = useState("");
   const mark = (where: string) => (ok: boolean) => {
     if (ok && left) setHint(where);
@@ -50,7 +67,10 @@ export function IepSettings() {
     hint === at ? (
       <div className="mt-3">
         <Note tone="warn">
-          {later}（在「① 名單與時段」）。已經發連結的，帶入後再到「② 發布」按「更新線上表單」。
+          設定已存。進行中的調查還是舊的出席名單：
+          <Button size="sm" tone="primary" className="ml-2" disabled={applying || io.ro} onClick={() => void applyAll()}>
+            {applying ? "套用中…" : "套用到進行中的 " + left + " 份調查"}
+          </Button>
         </Note>
       </div>
     ) : null;
@@ -61,13 +81,19 @@ export function IepSettings() {
         <div className="flex flex-wrap gap-x-4">
           {IEP.ROLES.map((role) => (
             <label key={role} className="inline-flex min-h-10 items-center gap-1.5 text-[15px]">
-              <input type="checkbox" className="size-5" disabled={lock} checked={!!c.req[role]} onChange={(e) => cfgP("req", (x) => void (x.req[role] = e.target.checked ? 1 : 0))} />
+              <input type="checkbox" className="size-5" disabled={lock} checked={!!c.req[role]} onChange={(e) => {
+                  const on = e.target.checked ? 1 : 0;
+                  void cfgP("req", (x) => void (x.req[role] = on));
+                }} />
               {role}
             </label>
           ))}
         </div>
         <label className="mt-2 flex min-h-10 items-center gap-1.5 text-[15px]">
-          <input type="checkbox" className="size-5" disabled={lock} checked={!!c.subj} onChange={(e) => cfgP("req", (x) => void (x.subj = e.target.checked ? 1 : 0))} />
+          <input type="checkbox" className="size-5" disabled={lock} checked={!!c.subj} onChange={(e) => {
+              const on = e.target.checked ? 1 : 0;
+              void cfgP("req", (x) => void (x.subj = on));
+            }} />
           邀請資源班科目的原班任課老師
         </label>
         <div className="mt-3 flex flex-wrap items-center gap-x-4">
@@ -79,19 +105,21 @@ export function IepSettings() {
                 className="size-5"
                 disabled={lock}
                 checked={(c.skip || []).includes(role)}
-                onChange={(e) =>
-                  cfgP(
+                onChange={(e) => {
+                  // 值先記下來：存檔排隊，輪到時勾選框已經畫回舊的（2026-12-17）
+                  const on = e.target.checked;
+                  void cfgP(
                     "req",
                     (x) => {
                       const s = new Set(x.skip || []);
-                      if (e.target.checked) s.add(role);
+                      if (on) s.add(role);
                       else s.delete(role);
                       if (s.size) x.skip = [...s];
                       else delete x.skip;
                     },
-                    e.target.checked ? "之後帶入的出席名單不會有" + role + (left ? "；進行中的 " + left + " 份調查要到調查裡按『全部照名冊重新帶入』" : "") : later,
-                  )
-                }
+                    on ? "之後帶入的出席名單不會有" + role + (left ? "；進行中的 " + left + " 份調查可以按下面的按鈕一次套用" : "") : later,
+                  );
+                }}
               />
               {role}
             </label>
@@ -145,11 +173,17 @@ export function IepSettings() {
                         disabled={lock}
                         defaultValue={a[1] || ""}
                         key={a[0] + a[1]}
-                        onBlur={(e) => e.target.value.trim() !== (a[1] || "") && cfgP("admin", (x) => void (x.admin[i] && (x.admin[i][1] = e.target.value.trim())))}
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v !== (a[1] || "")) void cfgP("admin", (x) => void (x.admin[i] && (x.admin[i][1] = v)));
+                        }}
                       />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input type="checkbox" className="size-5" aria-label="必要" disabled={lock} checked={!!a[2]} onChange={(e) => cfgP("admin", (x) => void (x.admin[i] && (x.admin[i][2] = e.target.checked ? 1 : 0)))} />
+                      <input type="checkbox" className="size-5" aria-label="必要" disabled={lock} checked={!!a[2]} onChange={(e) => {
+                          const on = e.target.checked ? 1 : 0;
+                          void cfgP("admin", (x) => void (x.admin[i] && (x.admin[i][2] = on)));
+                        }} />
                     </td>
                     <td className="px-2 py-1.5 text-right">
                       <button type="button" aria-label="移除" disabled={lock} className="inline-flex size-10 items-center justify-center rounded-full text-mute hover:bg-hover" onClick={() => cfgP("admin", (x) => void x.admin.splice(i, 1), "已移除。" + later)}>
@@ -196,7 +230,7 @@ export function IepSettings() {
           <span className="text-[13px] text-mute">盡量不要抽出來</span>
           <Input
             aria-label="盡量不要抽出來開會的科目"
-            disabled={ro("term") || busy}
+            disabled={ro("term")}
             placeholder={IEP.AVOID_DEF.join("、")}
             defaultValue={(S.iepAvoidSubj || []).join("、")}
             key={"a" + (S.iepAvoidSubj || []).join()}
@@ -209,7 +243,7 @@ export function IepSettings() {
           <span className="text-[13px] text-mute">適合開會</span>
           <Input
             aria-label="適合開會的科目"
-            disabled={ro("term") || busy}
+            disabled={ro("term")}
             placeholder={IEP.PREFER_DEF.join("、")}
             defaultValue={(S.iepPreferSubj || []).join("、")}
             key={"p" + (S.iepPreferSubj || []).join()}
@@ -222,7 +256,7 @@ export function IepSettings() {
         </div>
       </Card>
 
-      <NowTimetable D={D} lock={ro("term") || busy} edit={edit} />
+      <NowTimetable D={D} lock={ro("term")} edit={edit} />
 
       <div>
         <SectionTitle no={1}>導師</SectionTitle>
@@ -235,7 +269,7 @@ export function IepSettings() {
           <HeadPaste
             D={D}
             cur={head}
-            lock={ro("classes") || busy}
+            lock={ro("classes")}
             onApply={(h) =>
               edit((d) => {
                 const hh = (d.classHead = (d.classHead || {}) as Record<string, string>);
@@ -255,7 +289,7 @@ export function IepSettings() {
                       className="min-w-0 flex-1"
                       list="iuTN"
                       aria-label={k + " 導師"}
-                      disabled={ro("classes") || busy}
+                      disabled={ro("classes")}
                       defaultValue={head[k] || ""}
                       key={k + (head[k] || "")}
                       onBlur={(e) => {

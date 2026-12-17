@@ -29,7 +29,7 @@ export function PplTable({ D, R, busy, people, ro, ed }: { D: RcData; R: Round; 
                 <th key={f.k}>
                   {IEP.fmtDate(f.date)}
                   <br />
-                  {f.custom ? "午休" : f.name}
+                  {IEP.slotName(f)}
                 </th>
               ))}
             </tr>

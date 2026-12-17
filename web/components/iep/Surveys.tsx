@@ -48,6 +48,10 @@ export function Surveys({ pick, setPick, jump }: { pick: string; setPick(id: str
   const D = x.D;
   const rounds = IEP.ownRounds(D, x.tid, 0);
   const cur = rounds.find((r) => r.id === pick) || rounds[rounds.length - 1] || null;
+  // 正在看的調查要記住：別人新建一份調查時，畫面不要自己跳過去（2026-12-17）
+  useEffect(() => {
+    if (!pick && cur) setPick(cur.id);
+  }, [pick, cur, setPick]);
   const online = x.online && !io.ro;
 
   // 連結的鑰匙：和雲端（iep/{調查}/keys/main；管理者另外有 staff/iepkeys）互相補，換電腦也拿得到。
