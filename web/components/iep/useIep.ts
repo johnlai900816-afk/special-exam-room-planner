@@ -67,6 +67,8 @@ let saveState: SaveState = { pending: 0, at: 0, failed: 0, why: "" };
 const saveSubs = new Set<() => void>();
 function setSave(f: (s: SaveState) => SaveState) {
   saveState = f(saveState);
+  // 自動更新要看：還有沒存完的就先不要重新整理（components/UpdateWatcher.tsx）
+  if (typeof window !== "undefined") (window as unknown as { __rcSaving?: number }).__rcSaving = saveState.pending;
   saveSubs.forEach((cb) => cb());
 }
 export function useSaveState(): SaveState {

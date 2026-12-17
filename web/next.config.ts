@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
 
@@ -15,6 +16,9 @@ const repoRoot = path.join(__dirname, "..");
 //   NEXT_OUTPUT=server：一般 Next.js 伺服器 → Firebase App Hosting（apphosting.yaml 會設），之後可以加 API routes
 // 頁面一律是用戶端元件、不用 cookies/headers/Server Actions，所以切換時不用改頁面。
 const staticExport = process.env.NEXT_OUTPUT !== "server";
+// 版本號（scripts/stamp.mjs 寫的）：開著的分頁拿它和 /version.json 比，知道有沒有新版
+const buildFile = path.join(__dirname, ".build-id");
+const buildId = existsSync(buildFile) ? readFileSync(buildFile, "utf8").trim() : "dev";
 
 const nextConfig: NextConfig = {
   output: staticExport ? "export" : undefined,
@@ -22,7 +26,7 @@ const nextConfig: NextConfig = {
   assetPrefix: basePath || undefined,
   trailingSlash: true, // 產生 me/index.html，GitHub Pages 才找得到
   images: { unoptimized: true },
-  env: { NEXT_PUBLIC_BASE_PATH: basePath },
+  env: { NEXT_PUBLIC_BASE_PATH: basePath, NEXT_PUBLIC_BUILD_ID: buildId },
   outputFileTracingRoot: repoRoot,
   turbopack: {
     root: repoRoot,

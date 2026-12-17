@@ -42,3 +42,7 @@ next-env.d.ts
 
 # Firestore 模擬器（npm run test:rules）
 firestore-debug.log
+
+# 建置版本號（scripts/stamp.mjs）
+/.build-id
+/public/version.json

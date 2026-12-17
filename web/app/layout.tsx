@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_TC } from "next/font/google";
+import { UpdateWatcher } from "@/components/UpdateWatcher";
 import { NxSessionProvider } from "@/lib/nx/session";
 import { THEME_BOOT } from "@/lib/prefs";
 // 舊版 IEP 的樣式（調查表、小通知單、QR 小單的列印版面）：直接用 repo 根目錄同一份，印出來才會和舊版一模一樣
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-dvh">
         <NxSessionProvider>{children}</NxSessionProvider>
+        <UpdateWatcher />
       </body>
     </html>
   );
