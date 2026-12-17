@@ -10,6 +10,7 @@ import { Badge, Button, Seg, cx } from "@/components/ui";
 import { IEP, type Busy, type Meet, type Round } from "@/lib/iep";
 import { axisOf, cellsOf, groupByCm, nickOf, sumOf, takenOf, type Cell, type Who } from "@/lib/nx/iepCal";
 import type { RcData } from "@/lib/types";
+import { RoomPick } from "./RoomPick";
 import { ScrollX } from "./ScrollX";
 
 type Ed = (fn: (D: RcData, R: Round) => void | false | Promise<void | false>) => Promise<boolean>;
@@ -278,7 +279,7 @@ export function StuCards({ D, R, busy, meets, ro, ed, open, setOpen }: { D: RcDa
                 <div key={m.id} id={"c-" + m.id} className={cx("rounded-xl border bg-card", isOpen ? "border-ink2" : "border-line")}>
                   <button type="button" className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : m.id)}>
                     <b className="min-w-[8em]">{IEP.stuLabel(IEP.stuOf(D, m.s))}</b>
-                    {m.at ? <Badge tone="acc">★ {IEP.slotInfo(D, m.at).label}</Badge> : <Badge tone={sm.ok ? "default" : "bad"}>未排</Badge>}
+                    {m.at ? <Badge tone="acc">★ {IEP.slotInfo(D, m.at).label + (m.room ? "・" + m.room : "")}</Badge> : <Badge tone={sm.ok ? "default" : "bad"}>未排</Badge>}
                     <span className="text-sm text-ok">都可以 {sm.ok}</span>
                     {sm.maybe > 0 && <span className="text-sm text-warn">要再問 {sm.maybe}</span>}
                     {!sm.ok && !sm.maybe && sm.block.length > 0 && <span className="text-sm text-bad">常卡在：{sm.block.join("、")}</span>}
@@ -286,6 +287,12 @@ export function StuCards({ D, R, busy, meets, ro, ed, open, setOpen }: { D: RcDa
                   </button>
                   {isOpen && (
                     <div className="border-t border-line px-3 pt-2 pb-3">
+                      {/* 地點也在這裡選（2026-12-17 板橋：在這裡排好時間，卻找不到地方選地點） */}
+                      <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">地點</span>
+                        <RoomPick R={R} m={m} ro={ro} ed={ed} className="w-auto min-w-[10em]" />
+                        {!(R.rooms || []).length && <span className="text-mute">（地點清單是空的：選「其他地點」直接打，或到「① 名單與時段」填）</span>}
+                      </label>
                       <StuCal D={D} R={R} m={m} cells={cells} ro={ro} ed={ed} />
                     </div>
                   )}

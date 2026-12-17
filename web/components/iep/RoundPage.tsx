@@ -18,6 +18,7 @@ import { CalOverview, StuCards } from "./Match";
 import { blankSlipsHtml, hasParents, noticesHtml, paperHtml, perOf, parentSlipsHtml, printGaps, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { ExtraSlots } from "./ExtraSlots";
+import { RoomPick } from "./RoomPick";
 import { LUNCH, SlotGrid, StuPicker, cutLine, dateChecks, md, orderPs } from "./Create";
 import { PeopleEditor } from "./PeopleEditor";
 import { PplTable } from "./PplAnswers";
@@ -233,13 +234,13 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
             placeholder="會議室、資源教室一"
             defaultValue={R.rooms.join("、")}
             key={"r" + R.rooms.join()}
-            onBlur={(e) =>
-              ed((_, rr) => {
-                const v = e.target.value.split(/[、,，;；\s]+/).map((y) => y.trim()).filter(Boolean);
+            onBlur={(e) => {
+              const v = e.target.value.split(/[、,，;；\s]+/).map((y) => y.trim()).filter(Boolean);
+              void ed((_, rr) => {
                 if (v.join() === rr.rooms.join()) return false;
                 rr.rooms = v;
-              })
-            }
+              });
+            }}
           />
           <span className={F}>日期</span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -933,8 +934,6 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                   const rk = IEP.rank(D, R, m, busy);
                   const cur = rk.find((r) => r.k === m.at);
                   const rd = ready.get(m.id);
-                  const rooms = [...R.rooms];
-                  if (m.room && !rooms.includes(m.room)) rooms.push(m.room);
                   const setM = (fn: (mm: typeof m) => void) =>
                     ed((_, r) => {
                       const mm = r.meets.find((y) => y.id === m.id);
@@ -971,29 +970,7 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                         </Select>
                       </td>
                       <td className="rm px-2 py-2" data-l="地點">
-                        <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => {
-                          const v = e.target.value;
-                          if (v === NEW_ROOM) {
-                            // 清單裡沒有的地點：直接打，順便加進地點清單（2026-12-17 板橋：教室要能隨時改）
-                            const n = (window.prompt("地點名稱（例：會議室、輔導室）") || "").trim();
-                            if (!n) return;
-                            void ed((_, r) => {
-                              const mm = r.meets.find((y) => y.id === m.id);
-                              if (!mm) return false;
-                              if (!r.rooms.includes(n)) r.rooms.push(n);
-                              mm.room = n;
-                              if (mm.at) mm.pin = 1;
-                            });
-                            return;
-                          }
-                          void setM((mm) => void ((mm.room = v), mm.at && (mm.pin = 1)));
-                        }}>
-                          <option value="">（未定）</option>
-                          {rooms.map((r) => (
-                            <option key={r}>{r}</option>
-                          ))}
-                          <option value={NEW_ROOM}>＋ 其他地點（自己打）…</option>
-                        </Select>
+                        <RoomPick R={R} m={m} ro={io.ro} ed={ed} />
                       </td>
                       <td className="pin px-2 py-2">
                         <label className="cursor-pointer">
@@ -1024,8 +1001,6 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
     </Card>
   );
 }
-
-const NEW_ROOM = "\u0000new";
 
 /** 開會通知的選項（③ 通知與直接開會共用） */
 export function NoticeOpts({ R, o, setO, per, setPer, cm, children }: { R: Round; o: Omit<PrintOpt, "host" | "per">; setO(v: Omit<PrintOpt, "host" | "per">): void; per: Per; setPer(v: Per): void; cm?: ReactNode; children?: React.ReactNode }) {
