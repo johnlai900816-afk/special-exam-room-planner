@@ -45,13 +45,15 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
                       aria-label="姓名"
                       disabled={ro}
                       defaultValue={IEP.pName(D, R, x[0])}
-                      onBlur={(e) =>
+                      onBlur={(e) => {
+                        // 值先記下來：存檔排隊，輪到時輸入框可能已經變了（2026-12-17）
+                        const v = e.target.value.trim();
                         onM((_, r) => {
                           const p = r.ppl[x[0].slice(2)];
-                          if (!p || p.n === e.target.value.trim()) return false;
-                          p.n = e.target.value.trim();
-                        })
-                      }
+                          if (!p || p.n === v) return false;
+                          p.n = v;
+                        });
+                      }}
                     />
                   ) : (
                     IEP.pName(D, R, x[0])
@@ -63,17 +65,20 @@ export function PeopleEditor({ D, R, m, ro, edit }: {
                     aria-label="身分"
                     disabled={ro}
                     defaultValue={x[1]}
-                    onBlur={(e) =>
+                    onBlur={(e) => {
+                      const v = e.target.value.trim() || "其他";
                       onM((_, __, mm) => {
-                        const v = e.target.value.trim() || "其他";
                         if (mm.p[i][1] === v) return false;
                         mm.p[i][1] = v;
-                      })
-                    }
+                      });
+                    }}
                   />
                 </td>
                 <td className="px-2 py-1.5">
-                  <input type="checkbox" className="size-5" aria-label="必要出席" disabled={ro} checked={!!x[2]} onChange={(e) => onM((_, __, mm) => IEP.setReq(mm, x[0], e.target.checked))} />
+                  <input type="checkbox" className="size-5" aria-label="必要出席" disabled={ro} checked={!!x[2]} onChange={(e) => {
+                      const on = e.target.checked;
+                      onM((_, __, mm) => IEP.setReq(mm, x[0], on));
+                    }} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
                   {!ro && (

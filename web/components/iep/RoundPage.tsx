@@ -195,9 +195,15 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
         </div>
         <div className="grid max-w-[720px] grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_1fr]">
           <span className={F}>名稱</span>
-          <Input disabled={ro} defaultValue={R.name} key={"n" + R.name} onBlur={(e) => e.target.value.trim() !== R.name && ed((_, rr) => void (rr.name = e.target.value.trim()))} />
+          <Input disabled={ro} defaultValue={R.name} key={"n" + R.name} onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v !== R.name) ed((_, rr) => void (rr.name = v));
+          }} />
           <span className={F}>會議</span>
-          <Select disabled={ro} value={R.kind || IEP.KINDS[0]} onChange={(e) => ed((_, rr) => void (rr.kind = e.target.value))}>
+          <Select disabled={ro} value={R.kind || IEP.KINDS[0]} onChange={(e) => {
+              const v = e.target.value;
+              ed((_, rr) => void (rr.kind = v));
+            }}>
             {IEP.KINDS.map((k) => (
               <option key={k}>{k}</option>
             ))}
@@ -212,7 +218,10 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
               aria-label="承辦"
               defaultValue={String(R.host || "")}
               key={"h" + (R.host || "")}
-              onBlur={(e) => e.target.value.trim() !== String(R.host || "") && ed((_, rr) => void (rr.host = e.target.value.trim()))}
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                if (v !== String(R.host || "")) ed((_, rr) => void (rr.host = v));
+              }}
             />
           ) : (
             <span className="font-medium">{IEP.hostLabel(D, R)}</span>
@@ -270,16 +279,17 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
                 className="size-4"
                 disabled={ro}
                 checked={ps.includes(LUNCH)}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const on = e.target.checked;
                   reb((d, rr) => {
-                    const n = (rr.ps || []).filter((y) => y !== LUNCH).concat(e.target.checked ? [LUNCH] : []);
+                    const n = (rr.ps || []).filter((y) => y !== LUNCH).concat(on ? [LUNCH] : []);
                     if (!n.length) {
                       toast("至少要問一節；要換節次，先勾新的再取消舊的");
                       return false;
                     }
                     rr.ps = orderPs(d, n);
-                  })
-                }
+                  });
+                }}
               />
               午休 12:30–13:00
             </label>
@@ -289,7 +299,10 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
           <summary className="cursor-pointer text-sm text-blue">線上頁與家長</summary>
           <div className="mt-2 grid max-w-[720px] grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_1fr]">
             <span className={F}>學生顯示</span>
-            <Select disabled={ro} value={R.priv || "cls"} onChange={(e) => ed((_, rr) => void (rr.priv = e.target.value))}>
+            <Select disabled={ro} value={R.priv || "cls"} onChange={(e) => {
+              const v = e.target.value;
+              ed((_, rr) => void (rr.priv = v));
+            }}>
               <option value="cls">班級座號</option>
               <option value="mask">班級座號＋王○明</option>
             </Select>
@@ -311,7 +324,10 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
               家長、專業人員也發連結
             </label>
             <span className={F}>保存期間</span>
-            <Input disabled={ro} placeholder="排定後刪除，最晚到學期結束" defaultValue={String(R.keep || "")} onBlur={(e) => e.target.value.trim() !== (R.keep || "") && ed((_, rr) => void (rr.keep = e.target.value.trim()))} />
+            <Input disabled={ro} placeholder="排定後刪除，最晚到學期結束" defaultValue={String(R.keep || "")} onBlur={(e) => {
+                const v = e.target.value.trim();
+                if (v !== (R.keep || "")) ed((_, rr) => void (rr.keep = v));
+              }} />
           </div>
         </details>
 
@@ -345,12 +361,13 @@ function Adjust({ D, R, ed, meets }: { D: RcData; R: Round; ed(fn: (D: RcData, R
               className="size-4"
               disabled={ro}
               checked={!!R.inclBusy}
-              onChange={(e) =>
+              onChange={(e) => {
+                const on = e.target.checked;
                 reb((_, rr) => {
-                  if (e.target.checked) rr.inclBusy = 1;
+                  if (on) rr.inclBusy = 1;
                   else delete rr.inclBusy;
-                })
-              }
+                });
+              }}
             />
             有課的節次也問
           </label>
@@ -910,7 +927,12 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                         )}
                       </td>
                       <td className="tm px-2 py-2" data-l="時間">
-                        <Select aria-label="時間" disabled={io.ro} value={m.at || ""} onChange={(e) => (setUn((u) => ({ ...u, [m.id]: "" })), setM((mm) => ((mm.at = e.target.value), (mm.pin = e.target.value ? 1 : 0))))}>
+                        <Select aria-label="時間" disabled={io.ro} value={m.at || ""} onChange={(e) => {
+                          // 選的值要馬上記下來：存檔是排隊的，等輪到它時選單已經被畫回舊的值（2026-12-17 板橋：時間、教室點了不會變）
+                          const v = e.target.value;
+                          setUn((u) => ({ ...u, [m.id]: "" }));
+                          void setM((mm) => ((mm.at = v), (mm.pin = v ? 1 : 0)));
+                        }}>
                           <option value="">（未排）</option>
                           {/* 已排的時間不在候選時段裡（改了日期或節次）：照樣顯示目前排的，不要看起來像「未排」 */}
                           {m.at && !rk.some((r) => r.k === m.at) && <option value={m.at}>{"⚠ " + IEP.slotInfo(D, m.at).label + "（已經不在這次的時段裡，請改）"}</option>}
@@ -923,7 +945,10 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                         </Select>
                       </td>
                       <td className="rm px-2 py-2" data-l="地點">
-                        <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => setM((mm) => void ((mm.room = e.target.value), mm.at && (mm.pin = 1)))}>
+                        <Select aria-label="地點" disabled={io.ro} value={m.room || ""} onChange={(e) => {
+                          const v = e.target.value;
+                          void setM((mm) => void ((mm.room = v), mm.at && (mm.pin = 1)));
+                        }}>
                           <option value="">（未定）</option>
                           {rooms.map((r) => (
                             <option key={r}>{r}</option>
@@ -932,7 +957,10 @@ function Plan({ D, R, ed, meets, onPrint }: { D: RcData; R: Round; ed(fn: (D: Rc
                       </td>
                       <td className="pin px-2 py-2">
                         <label className="cursor-pointer">
-                          <input type="checkbox" className="size-5" disabled={io.ro} checked={!!m.pin} onChange={(e) => setM((mm) => void (mm.pin = e.target.checked ? 1 : 0))} />
+                          <input type="checkbox" className="size-5" disabled={io.ro} checked={!!m.pin} onChange={(e) => {
+                            const on = e.target.checked;
+                            void setM((mm) => void (mm.pin = on ? 1 : 0));
+                          }} />
                           <span className="sm:sr-only">固定這個時間</span>
                         </label>
                       </td>
