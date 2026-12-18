@@ -313,3 +313,60 @@ export function blankSlipsHtml(D: RcData, o: { per: Per; host: string; kind?: st
     '<span class="cut">✂</span></div>';
   return cut(Array.from({ length: perOf(o.per) }, (_, i) => i), o.per, () => one);
 }
+
+/* ── 學生版開會通知單（2026-12 板橋）：給學生本人，和老師版同一套版面（標楷體、標題置中、日期時間放大），
+   口氣改成對學生說話；下半部「會議前想一想」三條線，讓學生先寫幾句帶去會議。一場會議一張，一張 A4 裁 2 份 ── */
+export interface StuSlip {
+  name: string;
+  kind: string;
+  time: ReturnType<typeof IEP.slotInfo>;
+  room: string;
+  cm: string;
+  host: string;
+}
+
+/** 排好時間的會議，一場一張（cmK：只印這位個管的學生） */
+export function studentSlipItems(D: RcData, R: Round, o: { host: string; cmK?: string }): StuSlip[] {
+  const ids = cmMeetIds(D, R, o.cmK || "");
+  return R.meets
+    .filter((m) => m.at && (!ids || ids.has(m.id)))
+    .sort((a, b) => IEP.cmpKey(D, a.at, b.at))
+    .map((m) => {
+      const s = IEP.stuOf(D, m.s);
+      return {
+        name: (s && s.name) || IEP.stuLabel(s),
+        kind: R.kind || "IEP 會議",
+        time: IEP.slotInfo(D, m.at!),
+        room: m.room || R.place || "",
+        cm: s && s.caseMgr ? IEP.pName(D, R, IEP.tKey(D, s.caseMgr)) : "",
+        host: o.host,
+      };
+    });
+}
+
+/** 學生版通知單一份 */
+export function studentSlipHtml(D: RcData, x: StuSlip): string {
+  const cm = x.cm ? x.cm + (/(老師|主任|組長)$/.test(x.cm) ? "" : " 老師") : "個管老師";
+  const think = ["我做得不錯的事", "我覺得比較難的事", "我希望老師怎麼幫我"];
+  return (
+    '<div class="slip ntc stu"><div class="nt"><b>' + E(x.kind) + "通知單</b>" + (D.title ? "<span>" + E(D.title) + "</span>" : "") + "</div>" +
+    '<div class="to">親愛的 <u>' + E(x.name) + "</u> 同學，你好：</div>" +
+    "<p>老師們要和你、你的家人一起討論這學期的學習，還有你需要的幫忙。你的" + E(x.kind) + "訂在</p>" +
+    '<p class="big"><b>' + E(IEP.fmtDate(x.time.date)) + "　" + E(slotText(x.time)) + "</b></p>" +
+    "<p>地點：<b>" + (x.room ? E(x.room) : '<span class="ln"></span>') + "</b>。時間到了請直接到會議地點，謝謝！</p>" +
+    '<div class="think"><p class="th"><b>會議前想一想</b>（寫幾句帶來，想到什麼都可以在會議上說）</p>' +
+    think.map((t, i) => '<p class="tl">' + (i + 1) + ". " + t + '：<span class="ln"></span></p>').join("") +
+    "</div>" +
+    '<p class="sg">' + E(x.host || "特教組") + " 敬上</p>" +
+    '<p class="ct">有問題請找個管 ' + E(cm) + "</p>" +
+    '<span class="cut">✂</span></div>'
+  );
+}
+
+/** 學生版通知單（#outArea 的內容）：一張 A4 兩份 */
+export function studentSlipsHtml(D: RcData, R: Round, o: { host: string; cmK?: string }): string {
+  const xs = studentSlipItems(D, R, o);
+  let h = "";
+  for (let i = 0; i < xs.length; i += 2) h += '<div class="pg iepcut n2">' + xs.slice(i, i + 2).map((x) => studentSlipHtml(D, x)).join("") + "</div>";
+  return h;
+}

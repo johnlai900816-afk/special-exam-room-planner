@@ -15,7 +15,7 @@ import { matchStuHtml, matchTtHtml, matchTtPages } from "@/lib/nx/iepMatchTt";
 import { groupByCm } from "@/lib/nx/iepCal";
 import { nextStep } from "@/lib/nx/iepNext";
 import { CalOverview, StuCards } from "./Match";
-import { blankSlipsHtml, hasParents, noticesHtml, paperHtml, perOf, parentSlipsHtml, printGaps, qrSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
+import { blankSlipsHtml, hasParents, noticesHtml, paperHtml, perOf, parentSlipsHtml, printGaps, qrSlipsHtml, studentSlipsHtml, type Per, type PrintOpt } from "@/lib/nx/iepPrint";
 import type { RcData } from "@/lib/types";
 import { ExtraSlots } from "./ExtraSlots";
 import { RoomPick } from "./RoomPick";
@@ -33,7 +33,7 @@ import { useIep, useIepSource, useSaveState } from "./useIep";
 
 const SYM: Record<string, string> = { y: "○", n: "╳", m: "△" };
 const F = "text-[13px] text-mute";
-type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match" | "blank" | "mtt" | "mts";
+type Pr = "" | "qr" | "paper" | "notice" | "parent" | "match" | "blank" | "mtt" | "mts" | "stu";
 
 /** 一張幾份：和舊版同一個鍵（rc-iep-per），QR 小單與開會通知共用 */
 const PERKEY = "rc-iep-per";
@@ -1130,6 +1130,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
     const ppl = list.filter((o) => (!only || !st.get(o.k)) && inMeets(o, ids));
     const paper = paperSet(D, R);
     if (pr === "blank") return blankSlipsHtml(D, { per, host, kind: R.kind });
+    if (pr === "stu") return studentSlipsHtml(D, R, { host, cmK: cmF });
     if (pr === "mtt") return matchTtHtml(D, R, matchTtPages(D, R, io.busyOf(D, R), cmF), { host });
     if (pr === "mts") return matchStuHtml(D, R, io.busyOf(D, R), { host, cmK: cmF });
     if (pr === "match") return matchHtml(D, R, matchRows(D, R, io.busyOf(D, R)).filter((r) => !ids || ids.has(r.id)), { host });
@@ -1255,6 +1256,15 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
             )}
             {gaps.noRoom.length > 0 && <Note tone="warn">{gaps.noRoom.length} 場還沒選地點，通知單上的地點會空白：{gaps.noRoom.map((g) => g.stu).join("、")}</Note>}
             {fixed.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Button size="sm" onClick={() => openPr("stu")}>
+                  <Printer size={15} />
+                  印學生版通知單（{fixed.length} 張）
+                </Button>
+                <small className="text-sm text-mute">給學生本人，一張 A4 兩份；下面有「會議前想一想」讓學生先寫</small>
+              </div>
+            )}
+            {fixed.length > 0 && (
               <div className="mt-3">
                 <NoticeLinePanel D={D} R={R} ids={ids} />
               </div>
@@ -1272,7 +1282,7 @@ export function RoundPage({ D, R, jump }: { D: RcData; R: Round; jump?: string }
       {pr && (
         <>
           <div className="ieppv no-print flex flex-wrap items-center gap-2">
-            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表", blank: "空白通知單", mtt: "媒合表（依個管・課表）", mts: "媒合表（依學生・誰不行）" }[pr]}</b>
+            <b>預覽：{{ qr: "QR 小單", paper: "紙本時段表", notice: "開會通知", parent: "家長通知單", match: "共同空堂表", blank: "空白通知單", stu: "學生版通知單", mtt: "媒合表（依個管・課表）", mts: "媒合表（依學生・誰不行）" }[pr]}</b>
             <span className="grow" />
             {qrBad && <span className="text-sm font-bold text-bad">{QR_FAIL}</span>}
             <Button

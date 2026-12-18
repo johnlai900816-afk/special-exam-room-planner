@@ -390,3 +390,8 @@ table.iepplan td.pin label{display:inline-flex;align-items:center;gap:8px;min-he
   table.iepplan td select{width:100%;max-width:100%}
   table.iepplan td[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;color:var(--mute);font-size:.8125rem}
 }
+/* 學生版開會通知單（2026-12）：和老師版同一套，下半部「會議前想一想」三條寫字線 */
+.iepcut .ntc.stu .think{border:1px solid currentColor;border-radius:2mm;padding:1.5mm 4mm 2.5mm;margin:2mm 0 1.5mm}
+.iepcut .ntc.stu .think p.th{font-size:12pt;margin:.5mm 0 1mm}
+.iepcut .ntc.stu .think p.tl{display:flex;align-items:flex-end;gap:1mm;margin:0;padding-top:6.5mm;font-size:12.5pt;white-space:nowrap}
+.iepcut .ntc.stu .think p.tl .ln{flex:1;min-width:0}
